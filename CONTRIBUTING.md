@@ -20,16 +20,16 @@ pnpm install
 
 ## Development workflow
 
-| Command | What it does |
-| --- | --- |
-| `pnpm test` | Run the test suite once (vitest) |
-| `pnpm test:watch` | Watch mode |
-| `pnpm run typecheck` | `tsc --noEmit` |
-| `pnpm run check` | Biome lint + format, auto-fixing in place |
-| `pnpm run lint` / `pnpm run format` | Lint only / format only |
-| `pnpm run build` | Build ESM + CJS with tsdown |
-| `pnpm run bench` | Run the micro-benchmarks |
-| `pnpm run ci` | The full gate: `typecheck && biome ci . && test` |
+| Command                             | What it does                                     |
+| ----------------------------------- | ------------------------------------------------ |
+| `pnpm test`                         | Run the test suite once (vitest)                 |
+| `pnpm test:watch`                   | Watch mode                                       |
+| `pnpm run typecheck`                | `tsc --noEmit`                                   |
+| `pnpm run check`                    | Biome lint + format, auto-fixing in place        |
+| `pnpm run lint` / `pnpm run format` | Lint only / format only                          |
+| `pnpm run build`                    | Build ESM + CJS with tsdown                      |
+| `pnpm run bench`                    | Run the micro-benchmarks                         |
+| `pnpm run ci`                       | The full gate: `typecheck && biome ci . && test` |
 
 Run `pnpm run ci` before opening a PR — it is exactly what CI runs.
 
@@ -42,12 +42,12 @@ Run `pnpm run ci` before opening a PR — it is exactly what CI runs.
 
 - Biome is the source of truth (4-space indent, double quotes, semicolons). Run `pnpm run check`.
 - Strict TypeScript. No `any` in the public API; prefer `unknown` + narrowing.
-- Comments explain *why*, not *what*.
+- Comments explain _why_, not _what_.
 
 ## Commits
 
 Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`).
-Keep the subject under ~50 chars; put the *why* in the body when it isn't obvious.
+Keep the subject under ~50 chars; put the _why_ in the body when it isn't obvious.
 
 ## Changesets
 

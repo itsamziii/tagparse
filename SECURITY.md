@@ -4,8 +4,8 @@
 
 | Version | Supported |
 | ------- | --------- |
-| `2.x`   | ✅ |
-| `< 2.0` | ❌ |
+| `2.x`   | ✅        |
+| `< 2.0` | ❌        |
 
 Fixes land on the latest `2.x` line.
 
@@ -33,7 +33,7 @@ stay anonymous.
 tagparse makes a deliberate trust split:
 
 - **Template source is trusted.** The developer chooses what string gets
-  `compile()`d. Compiling attacker-controlled template *source* is outside the
+  `compile()`d. Compiling attacker-controlled template _source_ is outside the
   default threat model — there is no cap on output size, so a hostile template
   using nested `{each}` can expand output until it exhausts memory. If you must
   compile untrusted templates, validate them first (see `walk` / `variableNames`

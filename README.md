@@ -21,15 +21,15 @@
 
 ## Comparison
 
-| Feature                       | tagparse | Mustache | Handlebars | EJS |
-| ----------------------------- | :------: | :------: | :--------: | :-: |
-| Discord-style `{tag:arg}`     |    ✅    |    ❌    |     ❌     | ❌  |
-| Built-in mention escaping     |    ✅    |    ❌    |     ❌     | ❌  |
-| Custom delimiters             |    ✅    |    ✅    |     ❌     | ❌  |
-| AST inspection / visitors     |    ✅    |    ❌    |     ✅     | ❌  |
-| Async resolvers               |    ✅    |    ❌    |     ❌     | ✅  |
-| Zero dependencies             |    ✅    |    ✅    |     ❌     | ❌  |
-| TypeScript-native             |    ✅    |   ⚠️    |     ⚠️     | ⚠️  |
+| Feature                   | tagparse | Mustache | Handlebars | EJS |
+| ------------------------- | :------: | :------: | :--------: | :-: |
+| Discord-style `{tag:arg}` |    ✅    |    ❌    |     ❌     | ❌  |
+| Built-in mention escaping |    ✅    |    ❌    |     ❌     | ❌  |
+| Custom delimiters         |    ✅    |    ✅    |     ❌     | ❌  |
+| AST inspection / visitors |    ✅    |    ❌    |     ✅     | ❌  |
+| Async resolvers           |    ✅    |    ❌    |     ❌     | ✅  |
+| Zero dependencies         |    ✅    |    ✅    |     ❌     | ❌  |
+| TypeScript-native         |    ✅    |    ⚠️    |     ⚠️     | ⚠️  |
 
 ## Install
 
@@ -72,7 +72,7 @@ const tpl = Template.compile("Hi {member.proper}, you're in {guild.name}!");
 tpl.render({
     variables: pathResolver({
         member: { proper: "Alice#1234" },
-        guild:  { name: "My Server" },
+        guild: { name: "My Server" },
     }),
 });
 // → "Hi Alice#1234, you're in My Server!"
@@ -82,20 +82,22 @@ tpl.render({
 
 ## Syntax
 
-| Form                       | Meaning                                               |
-| -------------------------- | ----------------------------------------------------- |
-| `{name}`                   | Variable substitution                                 |
-| `{tag:arg}`                | Tag with one argument                                 |
-| `{tag:arg1\|arg2\|arg3}`   | Tag with multiple pipe-separated arguments            |
-| `{outer:{inner}}`          | Nested tags — inner evaluates first                   |
-| `\{` `\}` `\|` `\\`        | Escape a delimiter (write a literal `{`, `}`, etc.)   |
+| Form                     | Meaning                                             |
+| ------------------------ | --------------------------------------------------- |
+| `{name}`                 | Variable substitution                               |
+| `{tag:arg}`              | Tag with one argument                               |
+| `{tag:arg1\|arg2\|arg3}` | Tag with multiple pipe-separated arguments          |
+| `{outer:{inner}}`        | Nested tags — inner evaluates first                 |
+| `\{` `\}` `\|` `\\`      | Escape a delimiter (write a literal `{`, `}`, etc.) |
 
 ## Built-in tags
 
 ```ts
 import { Template, builtinTags } from "tagparse";
 
-Template.compile("{if:{age}|adult|minor}").render({ /* ... */ });
+Template.compile("{if:{age}|adult|minor}").render({
+    /* ... */
+});
 Template.compile("{unless:{banned}|welcome|access denied}");
 Template.compile("{each:apple,banana,cherry|<{it}>|, }");
 Template.compile("{eq:{role}|admin}");
@@ -137,8 +139,8 @@ import { discordTags, escapeDiscord } from "tagparse/discord";
 
 const tpl = Template.compile(
     "Hi {mention:{userId}}, your role is {role:{roleId}}, " +
-    "scheduled at {timestamp:{when}|R}. " +
-    "Note: {escape:{userInput}}",
+        "scheduled at {timestamp:{when}|R}. " +
+        "Note: {escape:{userInput}}",
 );
 
 tpl.render({
@@ -154,19 +156,19 @@ tpl.render({
 
 The `{escape:...}` tag neutralizes markdown chars (`* _ ~ \``) **and** mention syntax (`@everyone`, `<@id>`, `<@&id>`, `<#id>`) by inserting zero-width spaces. Use it on every piece of user-controlled text spliced into a template.
 
-| Tag                                  | Output                  |
-| ------------------------------------ | ----------------------- |
-| `{mention:id}`                       | `<@id>`                 |
-| `{channel:id}`                       | `<#id>`                 |
-| `{role:id}`                          | `<@&id>`                |
-| `{emoji:name\|id}`                   | `<:name:id>`            |
-| `{animEmoji:name\|id}`               | `<a:name:id>`           |
-| `{timestamp:unix\|style}`            | `<t:unix:style>`        |
-| `{bold:text}` / `{italic:text}`      | `**text**` / `*text*`   |
-| `{underline:text}` / `{strike:text}` | `__text__` / `~~text~~` |
+| Tag                                  | Output                        |
+| ------------------------------------ | ----------------------------- |
+| `{mention:id}`                       | `<@id>`                       |
+| `{channel:id}`                       | `<#id>`                       |
+| `{role:id}`                          | `<@&id>`                      |
+| `{emoji:name\|id}`                   | `<:name:id>`                  |
+| `{animEmoji:name\|id}`               | `<a:name:id>`                 |
+| `{timestamp:unix\|style}`            | `<t:unix:style>`              |
+| `{bold:text}` / `{italic:text}`      | `**text**` / `*text*`         |
+| `{underline:text}` / `{strike:text}` | `__text__` / `~~text~~`       |
 | `{code:text}` / `{spoiler:text}`     | `` `text` `` / `\|\|text\|\|` |
-| `{codeblock:lang\|text}`             | Fenced code block       |
-| `{escape:text}`                      | Markdown- and mention-safe |
+| `{codeblock:lang\|text}`             | Fenced code block             |
+| `{escape:text}`                      | Markdown- and mention-safe    |
 
 ## Custom tags
 
@@ -196,7 +198,9 @@ const switchTag = defineStructuralTag((args, ctx, render) => {
     return args.length % 2 === 0 ? render(args[args.length - 1]) : "";
 });
 
-Template.compile("{switch:{role}|admin|🛡|mod|🔧|user|👤|❓}").render({ /* ... */ });
+Template.compile("{switch:{role}|admin|🛡|mod|🔧|user|👤|❓}").render({
+    /* ... */
+});
 ```
 
 ## Async data
@@ -261,27 +265,28 @@ if (unknown.length) throw new Error(`Unknown variables: ${unknown.join(", ")}`);
 import {
     // Main facade
     Template,
-
     // Core functions
-    parse,        // (input, options) => { template, diagnostics }
-    render,       // (template, options) => string
-    renderAsync,  // (template, options) => Promise<string>
-
+    parse, // (input, options) => { template, diagnostics }
+    render, // (template, options) => string
+    renderAsync, // (template, options) => Promise<string>
     // Tags
     builtinTags,
     defineStructuralTag,
-
     // Resolvers
     pathResolver,
-
     // AST utilities
-    walk, findNodes, collectVariableNames, collectTagNames,
-
+    walk,
+    findNodes,
+    collectVariableNames,
+    collectTagNames,
     // Errors
-    TagParseError, StrictModeError, RenderError, AggregateParseError,
-
+    TagParseError,
+    StrictModeError,
+    RenderError,
+    AggregateParseError,
     // Lower-level
-    Lexer, Stream,
+    Lexer,
+    Stream,
 } from "tagparse";
 
 import {
@@ -294,12 +299,12 @@ import {
 
 ## Performance
 
-| Input size  | Parse time | Render time |
-| ----------- | ---------: | ----------: |
-| 1 KB        |    < 1 ms  |    < 1 ms   |
-| 10 KB       |     ~3 ms  |    < 1 ms   |
-| 100 KB      |    ~25 ms  |     ~5 ms   |
-| 500 KB      |   ~150 ms  |    ~50 ms   |
+| Input size | Parse time | Render time |
+| ---------- | ---------: | ----------: |
+| 1 KB       |     < 1 ms |      < 1 ms |
+| 10 KB      |      ~3 ms |      < 1 ms |
+| 100 KB     |     ~25 ms |       ~5 ms |
+| 500 KB     |    ~150 ms |      ~50 ms |
 
 Compile-once / render-many: **~500,000 renders/sec** on a typical Discord bot template.
 
