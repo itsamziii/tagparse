@@ -7,7 +7,13 @@
     },
     "files": {
         "ignoreUnknown": false,
-        "includes": ["**", "!!**/node_modules", "!!**/dist", "!**/.git"]
+        "includes": [
+            "**",
+            "!!**/node_modules",
+            "!!**/dist",
+            "!**/.git",
+            "!**/CHANGELOG.md"
+        ]
     },
     "formatter": {
         "enabled": true,
@@ -24,6 +30,11 @@
         "formatter": {
             "quoteStyle": "double",
             "semicolons": "always"
+        }
+    },
+    "markdown": {
+        "parser": {
+            "frontmatter": true
         }
     },
     "assist": {

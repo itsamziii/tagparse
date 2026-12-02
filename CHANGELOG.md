@@ -5,11 +5,11 @@
 ### Patch Changes
 
 - 3d2f8f5: Build with tsdown instead of tsup, unblocking TypeScript 7.
-
+  
   TypeScript 7's `typescript` package no longer exports the JS compiler API, which
   broke tsup's bundled `rollup-plugin-dts` during declaration emit. tsdown uses
   rolldown + a TS7-aware dts plugin, so `pnpm run build` works again.
-
+  
   The public API is unchanged and the published layout is the same; bundles are
   slightly smaller. Building tagparse now requires Node `^22.18.0 || >=24.11.0` —
   the package itself still supports Node >=18.
@@ -19,6 +19,7 @@
 ### Patch Changes
 
 - 3614599: Fix `{each}` over array variables, and harden the Discord `codeblock` fence escape.
+
   - `{each:{items}|...}` now iterates real array values. Arrays reach the tag JSON-encoded by the renderer and are parsed back into items, so an array like `["a","b","c"]` renders as three items instead of the literal JSON string. Comma-separated string lists behave as before.
   - `codeblock` now neutralizes any run of three or more backticks. Previously six or more backticks could re-form a valid code fence, letting attacker-controlled text break out of the block.
 
