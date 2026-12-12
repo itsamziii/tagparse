@@ -1,5 +1,7 @@
 # Measuring tagparse
 
+[View a measured run and all process results](results/README.md)
+
 Use the same Node.js version, machine and power settings for both revisions. Close other CPU-intensive jobs. From the repository root, with Node.js 24.11+ and pnpm 10.33.2, run the following commands in order.
 
 ```sh
