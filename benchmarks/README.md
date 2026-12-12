@@ -9,11 +9,16 @@ pnpm install --frozen-lockfile
 npm ci --prefix benchmarks --ignore-scripts
 pnpm run build
 node benchmarks/compatibility.mjs
+node benchmarks/render-compatibility.mjs
 node benchmarks/profile.mjs
 node benchmarks/compare.mjs
 ```
 
-The local engine is the built ESM package. Rebuild after changing the source. The isolated npm lockfile pins tagparse 2.0.3, Eta 4.6.1, Handlebars 4.7.10 and Mustache 4.2.0. These packages are only needed for the benchmark suite. The compatibility check compares tokens, positions, trees and diagnostics for 10,000 seeded inputs against 2.0.3.
+The local engine is the built ESM package. Rebuild after changing the source. The isolated npm lockfile pins tagparse 2.0.3 and 2.1.0, Eta 4.6.1, Handlebars 4.7.10 and Mustache 4.2.0. These packages are only needed for the benchmark suite. The compatibility check compares tokens, positions, trees and diagnostics for 10,000 seeded inputs against 2.0.3.
+
+The render check compares the current build with npm 2.1.0 on 20,000 generated templates, each reused with three input records. It checks diagnostics, exact output and nesting limits. Use `SEED=12345 node benchmarks/render-compatibility.mjs` to change the default seed of 210032.
+
+Use `node benchmarks/compare.mjs --focus --json` for the local build, npm 2.1.0 and Eta only. The default comparison also includes npm 2.0.3, Handlebars and Mustache.
 
 Append `--json` to either measurement command to keep the environment, median summary and every process result. Each engine and scenario runs in a separate process. The runner changes which engine starts each round and runs one process at a time.
 
@@ -36,4 +41,4 @@ All engines receive the same records and produce unescaped text. Handlebars and 
 - **Throughput** uses a single reusable template with 20,000 warm-up renders, then seven batches of 50,000 calls. A length checksum consumes the output. The reported rate is the median batch rate.
 - **Latency** times 100,000 additional individual calls, checking output after each timer stops. The p50, p95 and p99 values use nearest ranks in microseconds. Timer overhead matters for sub-microsecond calls.
 
-The summary reports the median of five process results per engine and workload. The latency percentiles describe synchronous calls under continuous single-threaded load. They exclude queueing, network requests, Discord delivery and concurrent users. Results depend on the chosen syntax, engine features and hardware. Use representative templates before choosing a library.
+The summary reports the median of six process results per engine and workload. The latency percentiles describe synchronous calls under continuous single-threaded load. They exclude queueing, network requests, Discord delivery and concurrent users. Results depend on the chosen syntax, engine features and hardware. Use representative templates before choosing a library.

@@ -64,11 +64,12 @@ async function adapter(engine) {
             return (source) => (data) => writer.render(source, data);
         }
         case "tagparse":
-        case "tagparse-baseline": {
+        case "tagparse-baseline":
+        case "tagparse-previous": {
             const { Template, builtinTags } =
                 engine === "tagparse"
                     ? await import("../dist/esm/index.mjs")
-                    : await import("tagparse-baseline");
+                    : await import(engine);
             return (source) => {
                 const tpl = Template.compile(source);
                 return (data) =>
@@ -136,19 +137,26 @@ function measure(compile, source, expected) {
     };
 }
 
-const [engine, scenario] = process.argv.slice(2);
+const focus = process.argv.includes("--focus");
+const [engine, scenario] = process.argv
+    .slice(2)
+    .filter((arg) => arg !== "--focus");
 if (engine && engine !== "--json") {
     const test = templates[scenario];
     const source =
-        engine === "tagparse-baseline" ? test.tagparse : test[engine];
+        engine === "tagparse-baseline" || engine === "tagparse-previous"
+            ? test.tagparse
+            : test[engine];
     console.log(
         JSON.stringify(measure(await adapter(engine), source, test.expected)),
     );
 } else {
     runSuite(
         import.meta.url,
-        ["tagparse", ...Object.keys(pkg.dependencies)],
+        focus
+            ? ["tagparse", "tagparse-previous", "eta"]
+            : ["tagparse", ...Object.keys(pkg.dependencies)],
         Object.keys(templates),
-        5,
+        6,
     );
 }
