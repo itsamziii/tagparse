@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tagparse | Discord bot template playground and TypeScript guide</title>
+<link rel="canonical" href="https://itsamziii.github.io/tagparse/">
+<meta property="og:title" content="tagparse | Discord bot template playground">
+<meta property="og:description" content="Test Discord bot templates in your browser and explore Discord.js examples.">
+<meta name="description" content="Try tagparse in your browser. Build Discord.js welcome messages with variables, loops, conditionals and mentions using a zero-dependency TypeScript template engine.">
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:0 5vw 80px;max-width:1160px;background:#f7f7f2;color:#172924;font:17px/1.55 system-ui}nav,header{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}nav{padding:23px 0;border-bottom:1px solid #c7cfca}a{color:#12624f;text-underline-offset:4px}strong{font:bold 24px monospace;margin-right:auto}b{color:#008360}header{margin:55px 0 30px}h1{letter-spacing:-.055em;line-height:1.05;font-size:clamp(38px,5vw,66px);margin:0}p{max-width:730px}button,input,select{color:inherit;font:inherit;border:1px solid #b4c4ba;background:white;border-radius:8px;padding:9px 14px;max-width:100%}button,select{cursor:pointer}button{background:#16382f;color:white;font:16px monospace;padding:16px}main{background:#112c26;color:white;padding:24px;border-radius:16px;box-shadow:0 9px 26px #112c261a}section{display:grid;grid-template-columns:1fr 1fr;gap:20px}label,small{font:bold 13px system-ui;letter-spacing:.08em;text-transform:uppercase;color:#9fe1c3}textarea,output,pre{display:block;background:#203e37;border:1px solid #406158;color:white;padding:16px;font:16px/1.6 monospace;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;width:100%;margin:9px 0 20px;resize:vertical}output{background:#ccf6db;color:#132e24;margin-bottom:0}select{background:#203e37;margin:0 0 20px}h2{margin-top:45px}article{border-bottom:1px solid #c7cfca;padding:14px 0}code{color:#09644c}h3{margin:6px 0}pre{background:#112c26}input{width:100%}@media(max-width:650px){section{display:block}main{padding:16px}header{margin-top:32px}nav{font-size:14px;gap:12px}}
+</style>
+<nav><strong><b>{ }</b> tagparse</strong><a href="#guide">Guide</a><a href="https://npmjs.com/package/tagparse">npm ↗</a><a href="https://github.com/itsamziii/tagparse">GitHub ↗</a></nav>
+<header><h1>Template playground</h1><button id="copy" title="Copy install command">npm install tagparse ⧉</button></header>
+<p>Write Discord bot messages with tagparse, a zero-dependency TypeScript template engine. Edit either field to see the raw message your bot would send.</p>
+<main>
+<select id="preset" aria-label="Example"><option>Welcome message</option><option>Team roster</option><option>Discord reminder</option></select>
+<section><div><label for="source">Template</label><textarea rows="5" maxlength="2000" id="source"></textarea></div>
+<div><label for="data">Variables · JSON</label><textarea rows="5" maxlength="4000" id="data"></textarea></div></section>
+<small>Rendered message</small><output id="result" aria-live="polite"></output>
+</main>
+<h2 id="guide">Developer guide</h2>
+<input id="search" type="search" placeholder="Search the guide for a tag or example…" aria-label="Search documentation">
+<p hidden id="empty">No matching sections. Try “mention” or “loop”.</p>
+<article><h3>Install and render</h3>Run <code>npm install tagparse</code> in a Node.js 18+ project. Compile a template once and pass new variables to each render.
+<pre>import { Template, builtinTags } from "tagparse";
+const greeting = Template.compile("Hello {upper:{name}}!");
+console.log(greeting.render({
+  variables: { name: "Kai" },
+  tags: builtinTags
+})); // Hello KAI!</pre></article>
+<article><h3>Conditions and loops</h3><p>Use <code>{if:{premium}|Pro|Free}</code> to select a label. Use <code>{each:red,blue|{upper:{it}}| / }</code> to print RED / BLUE. Inside a loop, <code>{idx1}</code> counts from one.</p></article>
+<article><h3>Discord.js welcome messages</h3>With the GuildMembers intent enabled in your client and the Discord Developer Portal, attach this to an existing discord.js v14 client. Only the new member can be pinged.
+<pre>import { Template } from "tagparse";
+import { discordTags } from "tagparse/discord";
+
+const welcome = Template.compile("Hi {mention:{id}}!");
+client.on("guildMemberAdd", member => {
+  member.guild.systemChannel?.send({
+    content: welcome.render({
+      variables: { id: member.id }, tags: discordTags
+    }),
+    allowedMentions: { parse: [], users: [member.id] }
+  }).catch(console.error);
+});</pre></article>
+<article><h3>Discord.js embeds and timestamps</h3>Use the imports above with an existing text channel. Escape user text and pass timestamps in Unix seconds.
+<pre>const event = Template.compile(
+  "{escape:{title}} starts {timestamp:{time}|R}"
+);
+const description = event.render({
+  variables: {
+    title: "Game night",
+    time: String(Math.floor(Date.now() / 1000) + 3600)
+  },
+  tags: discordTags
+});
+await channel.send({ embeds: [{ description }] });</pre></article>
+<article><h3>Debug a template</h3>Inspect <code>Template.compile(input).diagnostics</code> before saving user edits. For nested variables, custom tags and async data, see the <a href="https://github.com/itsamziii/tagparse#readme">full API guide</a>.</article>
+<script type="module" src="app.js"></script>
+</html>
