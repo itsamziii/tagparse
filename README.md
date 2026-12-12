@@ -6,7 +6,7 @@ Use `tagparse` to turn a configurable welcome message like `Welcome {mention:{us
 [![types](https://img.shields.io/badge/types-TypeScript-blue.svg)](https://www.typescriptlang.org/)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-[Try the template playground](https://itsamziii.github.io/tagparse/) · [Browse the Discord.js examples](https://itsamziii.github.io/tagparse/#guide)
+[Try the template playground](https://itsamziii.github.io/tagparse/playground.html) · [Browse the Discord.js examples](https://itsamziii.github.io/tagparse/discord/welcome-messages.html)
 
 ## Install
 
