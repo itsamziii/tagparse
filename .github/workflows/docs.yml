@@ -18,21 +18,43 @@ jobs:
                   node-version: 24
             - run: npm ci --prefix docs
             - run: npm run build --prefix docs
-            - uses: actions/upload-pages-artifact@v3
+            - uses: actions/upload-artifact@v4
               if: github.ref == 'refs/heads/main'
               with:
+                  name: site
                   path: docs/.vitepress/dist
+                  if-no-files-found: error
     deploy:
         if: github.ref == 'refs/heads/main'
         needs: build
         runs-on: ubuntu-latest
         permissions:
+            contents: write
             pages: write
-            id-token: write
-        environment:
-            name: github-pages
-            url: ${{ steps.deployment.outputs.page_url }}
         concurrency: tagparse-pages
         steps:
-            - uses: actions/deploy-pages@v4
-              id: deployment
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  ref: gh-pages
+                  path: pages
+            - uses: actions/download-artifact@v4
+              with:
+                  name: site
+                  path: site
+            - name: Update the configured Pages source
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  test -s site/index.html
+                  test -s site/sitemap.xml
+                  rsync -a --delete --exclude=.git --exclude=.nojekyll --exclude=LICENSE site/ pages/
+                  cd pages
+                  git config user.name 'github-actions[bot]'
+                  git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+                  git add -A
+                  if ! git diff --cached --quiet; then
+                    git commit -m "Publish documentation for $GITHUB_SHA"
+                    git push origin HEAD:gh-pages
+                  fi
+                  # Pushes from GITHUB_TOKEN do not trigger a Pages build.
+                  gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
