@@ -77,6 +77,14 @@ describe("Discord tags", () => {
 });
 
 describe("truncate", () => {
+    it("keeps the suffix within the code point budget", () => {
+        expect(truncate("hello", 0)).toBe("");
+        expect(truncate("hello", -1)).toBe("");
+        expect(truncate("hello", 2, "...")).toBe("..");
+        expect(truncate("hello", 1, "👋!")).toBe("👋");
+        expect(truncate("hi", 2, "...")).toBe("hi");
+    });
+
     it("truncates by code points, not UTF-16 units", () => {
         // 4 emoji = 4 code points = 8 UTF-16 units
         expect(truncate("👋👋👋👋", 3, "")).toBe("👋👋👋");

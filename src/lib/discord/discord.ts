@@ -76,12 +76,15 @@ export const DISCORD_LIMITS = {
 } as const;
 
 /**
- * Truncate by Unicode code points, not UTF-16 units. Appends ellipsis if cut.
+ * Truncate by Unicode code points, not UTF-16 units. The ellipsis counts toward the limit.
  */
 export function truncate(input: string, max: number, ellipsis = "…"): string {
+    if (!(max >= 1)) return "";
     const chars = Array.from(input);
     if (chars.length <= max) return input;
-    const room = Math.max(0, max - Array.from(ellipsis).length);
+    const suffix = Array.from(ellipsis);
+    if (suffix.length >= max) return suffix.slice(0, max).join("");
+    const room = max - suffix.length;
     return chars.slice(0, room).join("") + ellipsis;
 }
 

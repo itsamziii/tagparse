@@ -1,35 +1,10 @@
-# tagparse
+# tagparse — Discord bot message templates for TypeScript and JavaScript
 
-> A fast, AST-first templating library for Discord bots and chat applications. Parse `{variable}` and `{tag:arg|arg}` placeholder syntax with conditionals, loops, and built-in Discord-safe rendering.
+Use `tagparse` to turn a configurable welcome message like `Welcome {mention:{userId}}!` into Discord text. Compile once and render for each new member. The core template engine also works in other chat apps and has no runtime dependencies.
 
 [![npm](https://img.shields.io/npm/v/tagparse.svg)](https://www.npmjs.com/package/tagparse)
 [![types](https://img.shields.io/badge/types-TypeScript-blue.svg)](https://www.typescriptlang.org/)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-
-`tagparse` is a small (~10kB gzipped, zero deps), fully-typed templating engine designed for **bot message templates** — the kind of placeholder syntax users configure in Discord, Slack, and chat-bot dashboards. It parses templates into an AST, gives you a friendly `Template.compile().render()` API, and ships with batteries-included Discord helpers for mentions, embeds, timestamps, and markdown-safe output.
-
-## Why use tagparse?
-
-- **Tiny and fast.** Linear-time parser, no dependencies, ESM + CJS. Parses 500KB templates in ~200ms.
-- **Compile-once, render-many.** Parse a template once, render against different data thousands of times per second. Half a million renders/sec on a laptop.
-- **Conditionals and loops built in.** `{if:cond|then|else}`, `{each:items|template}`, `{eq}`, `{unless}`, `{not}`, `{default}` — no plugins required.
-- **Discord-safe by default.** First-class helpers for `<@user>`, `<#channel>`, `<:emoji:>`, `<t:timestamp:R>`, plus markdown and mention escaping that survives `@everyone` injection attempts.
-- **Custom tag handlers.** Register your own tags as plain functions. Structural tags get raw AST access for lazy evaluation.
-- **Async resolvers.** Fetch user data from a DB or API mid-render with `renderAsync()`.
-- **Real diagnostics.** Errors with line/column spans and hints, not generic exceptions.
-- **Strict TypeScript.** Every public type is exported; no `any` in the public API.
-
-## Comparison
-
-| Feature                   | tagparse | Mustache | Handlebars | EJS |
-| ------------------------- | :------: | :------: | :--------: | :-: |
-| Discord-style `{tag:arg}` |    ✅    |    ❌    |     ❌     | ❌  |
-| Built-in mention escaping |    ✅    |    ❌    |     ❌     | ❌  |
-| Custom delimiters         |    ✅    |    ✅    |     ❌     | ❌  |
-| AST inspection / visitors |    ✅    |    ❌    |     ✅     | ❌  |
-| Async resolvers           |    ✅    |    ❌    |     ❌     | ✅  |
-| Zero dependencies         |    ✅    |    ✅    |     ❌     | ❌  |
-| TypeScript-native         |    ✅    |    ⚠️    |     ⚠️     | ⚠️  |
 
 ## Install
 
@@ -39,7 +14,9 @@ npm install tagparse
 
 Requires Node 18+. Pure ES2022. ESM and CommonJS both supported.
 
-## Quick start
+## Render a Discord welcome message
+
+Save this as `welcome.mjs` and run `node welcome.mjs`. No bot token is needed.
 
 ```ts
 import { Template, builtinTags } from "tagparse";
@@ -57,8 +34,32 @@ const message = tpl.render({
     tags: { ...builtinTags, ...discordTags },
 });
 
+console.log(message);
 // → "Welcome <@123456789012345678>! You have ⭐ premium access."
 ```
+
+## Why use tagparse?
+
+- **Tiny and fast.** Linear-time parser, no dependencies, ESM + CJS. Parses 500KB templates in ~200ms.
+- **Compile-once, render-many.** Parse a template once, render against different data thousands of times per second. Half a million renders/sec on a laptop.
+- **Conditionals and loops built in.** `{if:cond|then|else}`, `{each:items|template}`, `{eq}`, `{unless}`, `{not}`, `{default}` — no plugins required.
+- **Opt-in Discord escaping.** Wrap untrusted values in `{escape:{name}}`. First-class helpers for `<@user>`, `<#channel>`, `<:emoji:>`, `<t:timestamp:R>`, plus markdown and mention escaping that survives `@everyone` injection attempts.
+- **Custom tag handlers.** Register your own tags as plain functions. Structural tags get raw AST access for lazy evaluation.
+- **Async resolvers.** Fetch user data from a DB or API mid-render with `renderAsync()`.
+- **Real diagnostics.** Errors with line/column spans and hints, not generic exceptions.
+- **Strict TypeScript.** Every public type is exported; no `any` in the public API.
+
+## Comparison
+
+| Feature                   | tagparse | Mustache | Handlebars | EJS |
+| ------------------------- | :------: | :------: | :--------: | :-: |
+| Discord-style `{tag:arg}` |    ✅    |    ❌    |     ❌     | ❌  |
+| Built-in mention escaping |    ✅    |    ❌    |     ❌     | ❌  |
+| Custom delimiters         |    ✅    |    ✅    |     ❌     | ❌  |
+| AST inspection / visitors |    ✅    |    ❌    |     ✅     | ❌  |
+| Async resolvers           |    ✅    |    ❌    |     ❌     | ✅  |
+| Zero dependencies         |    ✅    |    ✅    |     ❌     | ❌  |
+| TypeScript-native         |    ✅    |    ⚠️    |     ⚠️     | ⚠️  |
 
 ## Nested data
 
@@ -311,6 +312,10 @@ Compile-once / render-many: **~500,000 renders/sec** on a typical Discord bot te
 ## Migrating from v1
 
 v2 is a complete rewrite. The Parser class is gone; use `Template.compile()` or `parse()`. The `evaluateTags` mode is replaced by registering tag handlers in `render()`. See the [CHANGELOG](./CHANGELOG.md) for the full list of changes.
+
+## Support tagparse
+
+If tagparse helped you ship a bot, [star the project on GitHub](https://github.com/itsamziii/tagparse). To report a rendering bug, [open an issue](https://github.com/itsamziii/tagparse/issues/new) with the template, sample variables and expected output.
 
 ## Inspired by
 
