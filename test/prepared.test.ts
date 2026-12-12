@@ -257,6 +257,75 @@ describe("prepared record rendering", () => {
             "",
         );
     });
+    describe("matches the standalone renderer when a getter changes the list", () => {
+        const tpl = Template.compile("{each:{x}|[{it}]|,}");
+        const both = (make: () => unknown[]) => [
+            tpl.render({ tags, variables: { x: make() } }),
+            render(tpl.compiled, { tags, variables: { x: make() } }),
+        ];
+        it("truncates the list", () => {
+            const [prepared, reference] = both(() => {
+                const x: unknown[] = ["first", 0, "third"];
+                Object.defineProperty(x, 1, {
+                    configurable: true,
+                    get() {
+                        x.length = 1;
+                        return { id: 1 };
+                    },
+                });
+                return x;
+            });
+            expect(reference).toBe('[first],[{"id":1}],[]');
+            expect(prepared).toBe(reference);
+        });
+        it("caches its value and appends an element", () => {
+            const [prepared, reference] = both(() => {
+                const x: unknown[] = ["first", 0];
+                Object.defineProperty(x, 1, {
+                    configurable: true,
+                    get() {
+                        Object.defineProperty(x, 1, { value: "cached" });
+                        x.push({ late: true });
+                        return { id: 1 };
+                    },
+                });
+                return x;
+            });
+            expect(prepared).toBe(reference);
+        });
+        it("precedes deeply nested items", () => {
+            const [prepared, reference] = both(() => {
+                let nested: unknown = "end";
+                for (let i = 0; i < 3000; i++) nested = [nested];
+                const x: unknown[] = [0, nested];
+                Object.defineProperty(x, 0, { get: () => "hello" });
+                return x;
+            });
+            expect(reference.length).toBeGreaterThan(0);
+            expect(prepared).toBe(reference);
+        });
+    });
+    it("matches 2.1.0 when items and separators overflow before a throwing getter", () => {
+        const big = "x".repeat(2 ** 27);
+        const x: unknown[] = [0, big, big, 0];
+        Object.defineProperty(x, 0, { get: () => big });
+        Object.defineProperty(x, 3, {
+            get() {
+                throw new Error("late");
+            },
+        });
+        const tpl = Template.compile(`{each:{x}|{it}|${"a".repeat(2 ** 27)}}`);
+        expect(tpl.render({ tags, variables: { x } })).toBe("");
+    });
+    it("matches 2.1.0 when only the escaped JSON form overflows", () => {
+        const item = "\u0000".repeat(90_000);
+        const tpl = Template.compile("{each:{x}|{it}|,}");
+        const x = Array(1000).fill(item);
+        const prepared = tpl.render({ tags, variables: { x } });
+        const reference = render(tpl.compiled, { tags, variables: { x } });
+        expect(prepared.length).toBe(reference.length);
+        expect(prepared === reference).toBe(true);
+    });
     it("reads each element once when separators overflow the string limit", () => {
         let reads = 0;
         const x = Array(10_000).fill("");

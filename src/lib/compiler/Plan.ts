@@ -60,44 +60,15 @@ function literal(arg: ArgumentNode | undefined) {
     return undefined;
 }
 
-// Continue JSON serialization at the first complex value. Never read an
-// earlier getter twice. Keep the original indices for toJSON(key) and
-// preserve interleaving between index reads and nested serialization.
-function remaining(
-    list: unknown[],
-    length: number,
-    start: number,
-    current: unknown,
-): string[] {
-    const view = new Proxy([], {
-        get(_, key) {
-            if (key === "length") return length;
-            if (key === "toJSON") return undefined;
-            const index = Number(key);
-            return index < start
-                ? null
-                : index === start
-                  ? current
-                  : list[index];
-        },
-    });
-    // The view stands in for the original array on the JSON cycle stack.
-    const json = JSON.stringify(view, (_, value) => {
-        if (value === list) throw new TypeError("Circular list");
-        return value;
-    });
-    return toItems(json).slice(start);
-}
+const getterOf = (
+    Object.prototype as { __lookupGetter__(key: number): unknown }
+).__lookupGetter__;
 
-function onlyDataProperties(list: unknown[], last: number) {
-    for (let i = 0; i <= last; i++) {
-        const own = Object.getOwnPropertyDescriptor(list, i);
-        if (own ? !("value" in own) : i in list) return false;
-    }
-    return true;
-}
+const escapedWidth = "\\u0000".length;
+const jsonMayOverflow = (length: number, items: number) =>
+    escapedWidth * (length + items) > maxLength;
 
-function joinOrDefer(
+function joinWithoutGetters(
     list: unknown[],
     before: string,
     between: string,
@@ -106,15 +77,10 @@ function joinOrDefer(
     const n = list.length;
     if (!n) return "";
     let out = before;
-    let i = 0;
     try {
-        for (; i < n; i++) {
-            let item: unknown;
-            try {
-                item = list[i];
-            } catch {
-                return "";
-            }
+        for (let i = 0; i < n; i++) {
+            if (getterOf.call(list, i) !== undefined) return;
+            const item = list[i];
             if (i) out += between;
             if (typeof item === "string") {
                 out += item;
@@ -125,34 +91,18 @@ function joinOrDefer(
                 out += String(item);
                 continue;
             }
-            if (typeof item === "number") {
-                if (Number.isFinite(item)) out += String(item);
-                continue;
-            }
-            if (onlyDataProperties(list, i)) return;
-            let tail: string[];
-            try {
-                tail = remaining(list, n, i, item);
-            } catch {
-                return "";
-            }
-            return out + tail.join(between) + after;
+            if (typeof item !== "number") return;
+            if (Number.isFinite(item)) out += String(item);
         }
-        return out + after;
-    } catch (err) {
-        if (
-            err instanceof RangeError &&
-            onlyDataProperties(list, Math.min(i, n - 1))
-        )
-            return;
-        throw err;
+        out += after;
+    } catch {
+        return;
     }
+    return jsonMayOverflow(out.length, n) ? undefined : out;
 }
 
 function listFormatter(before: string, after: string, sep: string): Action {
     const between = after + sep + before;
-    const separatorsOverflow = (n: number) =>
-        before.length + after.length + (n - 1) * between.length > maxLength;
     const serialized = (value: unknown) => {
         const items = toItems(stringify(value));
         return items.length ? before + items.join(between) + after : "";
@@ -167,11 +117,13 @@ function listFormatter(before: string, after: string, sep: string): Action {
             // handles oversized lists and its own string length limits.
             value.length > 100_000 ||
             Object.getPrototypeOf(value) !== Array.prototype ||
-            "toJSON" in value ||
-            separatorsOverflow(value.length)
+            "toJSON" in value
         )
             return serialized(value);
-        return joinOrDefer(value, before, between, after) ?? serialized(value);
+        return (
+            joinWithoutGetters(value, before, between, after) ??
+            serialized(value)
+        );
     };
 }
 
