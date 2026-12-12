@@ -1,12 +1,12 @@
-# tagparse — Discord bot message templates for TypeScript and JavaScript
+# tagparse
 
-Use `tagparse` to turn a configurable welcome message like `Welcome {mention:{userId}}!` into Discord text. Compile once and render for each new member. The core template engine also works in other chat apps and has no runtime dependencies.
+[![npm version](https://img.shields.io/npm/v/tagparse.svg)](https://www.npmjs.com/package/tagparse)
+[![CI](https://github.com/itsamziii/tagparse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/itsamziii/tagparse/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/itsamziii/tagparse/blob/main/LICENSE)
 
-[![npm](https://img.shields.io/npm/v/tagparse.svg)](https://www.npmjs.com/package/tagparse)
-[![types](https://img.shields.io/badge/types-TypeScript-blue.svg)](https://www.typescriptlang.org/)
-[![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+**tagparse** is a TypeScript template engine for Discord bots and other chat apps. Let server admins customize messages like `Welcome {name}!` while your bot controls the data and tags each template can use.
 
-[Try the template playground](https://itsamziii.github.io/tagparse/playground.html) · [Browse the Discord.js examples](https://itsamziii.github.io/tagparse/discord/welcome-messages.html)
+[Try the playground](https://itsamziii.github.io/tagparse/playground.html) · [Read the docs](https://itsamziii.github.io/tagparse/) · [Browse Discord.js examples](https://itsamziii.github.io/tagparse/discord/welcome-messages.html)
 
 ## Install
 
@@ -14,315 +14,114 @@ Use `tagparse` to turn a configurable welcome message like `Welcome {mention:{us
 npm install tagparse
 ```
 
-Requires Node 18+. Pure ES2022. ESM and CommonJS both supported.
+Requires Node.js 18 or later. Includes TypeScript declarations and supports ESM and CommonJS. No runtime dependencies.
 
-## Render a Discord welcome message
+## Render your first message
 
-Save this as `welcome.mjs` and run `node welcome.mjs`. No bot token is needed.
+Save this as `welcome.mjs` and run `node welcome.mjs`. You can try it without a Discord account or bot token.
 
-```ts
+```js
 import { Template, builtinTags } from "tagparse";
+
+const welcome = Template.compile(
+    "Welcome {name}! {if:{returning}|Good to see you again.|Start here.}",
+);
+
+function greet(name, returning) {
+    return welcome.render({
+        variables: { name, returning },
+        tags: builtinTags,
+    });
+}
+
+console.log(greet("Mira", false)); // Welcome Mira! Start here.
+console.log(greet("Kai", true)); // Welcome Kai! Good to see you again.
+```
+
+Compile when the template changes. Each call to `render()` supplies fresh values. Plain placeholders like `{name}` work with just `variables`. Pass `builtinTags` to enable conditions, loops and text formatting.
+
+## Template syntax
+
+| Template                             | Result                             |
+| ------------------------------------ | ---------------------------------- |
+| `{upper:hello}`                      | `HELLO`                            |
+| `{if:{gte:120\|100}\|Gold\|Silver}`  | `Gold`                             |
+| `{each:red,blue\|{idx1}. {it}\| / }` | `1. red / 2. blue`                 |
+| `{default:{nickname}\|Guest}`        | `Guest` when `nickname` is missing |
+
+Use [pathResolver](https://itsamziii.github.io/tagparse/guide/nested-data.html) for nested data like `{member.name}`. You can also [register custom tags](https://itsamziii.github.io/tagparse/guide/custom-tags.html) or [await a lookup](https://itsamziii.github.io/tagparse/guide/async-data.html) with `renderAsync()`.
+
+## Discord mentions and timestamps
+
+The optional `tagparse/discord` entry point formats Discord message text. Your bot sends the result through its Discord client.
+
+```js
+import { Template } from "tagparse";
 import { discordTags } from "tagparse/discord";
 
-const tpl = Template.compile(
-    "Welcome {mention:{userId}}! You have {if:{premium}|⭐ premium access|a basic plan}.",
+const reminder = Template.compile(
+    "{mention:{id}} — {escape:{event}} starts {timestamp:{when}|R}.",
 );
 
-const message = tpl.render({
+const content = reminder.render({
     variables: {
-        userId: "123456789012345678",
-        premium: "true",
+        id: "123456789012345678",
+        event: "Game night",
+        when: 1800000000,
     },
-    tags: { ...builtinTags, ...discordTags },
+    tags: discordTags,
 });
 
-console.log(message);
-// → "Welcome <@123456789012345678>! You have ⭐ premium access."
+console.log(content);
+// <@123456789012345678> — Game night starts <t:1800000000:R>.
 ```
 
-## Why use tagparse?
+Keep Discord IDs as strings and use Unix seconds for timestamps. To combine Discord helpers and built-ins, pass `tags: { ...builtinTags, ...discordTags }` with both imports.
 
-- **Tiny and fast.** Linear-time parser, no dependencies, ESM + CJS. Parses 500KB templates in ~200ms.
-- **Compile-once, render-many.** Parse a template once, render against different data thousands of times per second. Half a million renders/sec on a laptop.
-- **Conditionals and loops built in.** `{if:cond|then|else}`, `{each:items|template}`, `{eq}`, `{unless}`, `{not}`, `{default}` — no plugins required.
-- **Opt-in Discord escaping.** Wrap untrusted values in `{escape:{name}}`. First-class helpers for `<@user>`, `<#channel>`, `<:emoji:>`, `<t:timestamp:R>`, plus markdown and mention escaping that survives `@everyone` injection attempts.
-- **Custom tag handlers.** Register your own tags as plain functions. Structural tags get raw AST access for lazy evaluation.
-- **Async resolvers.** Fetch user data from a DB or API mid-render with `renderAsync()`.
-- **Real diagnostics.** Errors with line/column spans and hints, not generic exceptions.
-- **Strict TypeScript.** Every public type is exported; no `any` in the public API.
+**Escaping is opt-in.** Use `{escape:{event}}` for user-provided text. A template author can still write a literal mention. To suppress notifications in Discord.js, send with `allowedMentions: { parse: [] }`. See [mentions and escaping](https://itsamziii.github.io/tagparse/discord/mentions.html).
 
-## Comparison
+## Check templates before saving
 
-| Feature                   | tagparse | Mustache | Handlebars | EJS |
-| ------------------------- | :------: | :------: | :--------: | :-: |
-| Discord-style `{tag:arg}` |    ✅    |    ❌    |     ❌     | ❌  |
-| Built-in mention escaping |    ✅    |    ❌    |     ❌     | ❌  |
-| Custom delimiters         |    ✅    |    ✅    |     ❌     | ❌  |
-| AST inspection / visitors |    ✅    |    ❌    |     ✅     | ❌  |
-| Async resolvers           |    ✅    |    ❌    |     ❌     | ✅  |
-| Zero dependencies         |    ✅    |    ✅    |     ❌     | ❌  |
-| TypeScript-native         |    ✅    |    ⚠️    |     ⚠️     | ⚠️  |
+Missing variables and unregistered tags produce empty text by default. A template can parse successfully and still contain a typo. For a simple greeting, check both syntax and the variable names your bot exposes.
 
-## Nested data
+```js
+import { Template } from "tagparse";
 
-For dotted paths like `{member.proper}` or `{guild.id}`, use `pathResolver`:
+const tpl = Template.compile("Welcome {nmae}!");
+const allowed = new Set(["name"]);
+const unknown = [...tpl.variableNames].filter((key) => !allowed.has(key));
 
-```ts
-import { Template, pathResolver } from "tagparse";
-
-const tpl = Template.compile("Hi {member.proper}, you're in {guild.name}!");
-
-tpl.render({
-    variables: pathResolver({
-        member: { proper: "Alice#1234" },
-        guild: { name: "My Server" },
-    }),
-});
-// → "Hi Alice#1234, you're in My Server!"
+if (tpl.hasErrors) {
+    console.log(tpl.diagnostics);
+} else if (unknown.length) {
+    console.log("Unknown variables", unknown); // ["nmae"]
+}
 ```
 
-`pathResolver` walks the data object segment by segment. Array indexing works too (`{items.0.name}`). Zero-arg functions are auto-invoked, so lazy values like `{ user: () => fetchUser() }` are supported. Prototype-pollution paths (`__proto__`, `constructor`, `prototype`) are refused.
+For templates with loops, account for local names such as `it` and `idx1`. See [diagnostics](https://itsamziii.github.io/tagparse/guide/diagnostics.html) and the [Template API](https://itsamziii.github.io/tagparse/api/template.html).
 
-## Syntax
+## Benchmarks
 
-| Form                     | Meaning                                             |
-| ------------------------ | --------------------------------------------------- |
-| `{name}`                 | Variable substitution                               |
-| `{tag:arg}`              | Tag with one argument                               |
-| `{tag:arg1\|arg2\|arg3}` | Tag with multiple pipe-separated arguments          |
-| `{outer:{inner}}`        | Nested tags — inner evaluates first                 |
-| `\{` `\}` `\|` `\\`      | Escape a delimiter (write a literal `{`, `}`, etc.) |
+Run the [benchmark script](https://github.com/itsamziii/tagparse/blob/main/test/bench.mjs) from a checkout with Node.js 24.11+ and pnpm 10.33.2.
 
-## Built-in tags
-
-```ts
-import { Template, builtinTags } from "tagparse";
-
-Template.compile("{if:{age}|adult|minor}").render({
-    /* ... */
-});
-Template.compile("{unless:{banned}|welcome|access denied}");
-Template.compile("{each:apple,banana,cherry|<{it}>|, }");
-Template.compile("{eq:{role}|admin}");
-Template.compile("{ne:{a}|{b}}");
-Template.compile("{gt:{score}|100}");
-Template.compile("{lt:{score}|10}");
-Template.compile("{not:{flag}}");
-Template.compile("{upper:{name}}");
-Template.compile("{lower:{name}}");
-Template.compile("{trim:{input}}");
-Template.compile("{length:{name}}");
-Template.compile("{replace:{text}|old|new}");
-Template.compile("{default:{nickname}|stranger}");
+```bash
+git clone https://github.com/itsamziii/tagparse.git
+cd tagparse
+pnpm install --frozen-lockfile
+pnpm run bench
 ```
 
-### `{each}` locals
+The command builds the package and reports the median of seven samples after two warm-ups for each case.
 
-Inside an `{each}` template, these locals are available:
+- **Compile and render time** measures each step separately on repeated ASCII messages from 1,000 to 500,000 bytes. The script checks that each template parses and produces the expected text.
+- **Render throughput** measures batches of 100,000 renders of one precompiled greeting, alternating between two sets of variables.
 
-- `{it}` — the current item
-- `{idx}` — 0-based index
-- `{idx1}` — 1-based index
-- `{first}` / `{last}` — booleans
+These are in-memory measurements. They exclude network requests, database queries and Discord delivery. For a result that reflects your bot, try your own message sizes, tag handlers and input data.
 
-```ts
-Template.compile("{each:a,b,c|{idx1}. {it}{if:{last}||\\n}}");
-// 1. a
-// 2. b
-// 3. c
-```
+## Project links
 
-## Discord helpers
+If tagparse helps you build a bot, [star the repository](https://github.com/itsamziii/tagparse). When reporting a bug, include the template, sample variables and expected output.
 
-Import from the dedicated `tagparse/discord` subpath to keep the core small.
+[API reference](https://itsamziii.github.io/tagparse/api/template.html) · [Migrate from v1](https://itsamziii.github.io/tagparse/guide/migration.html) · [Changelog](https://github.com/itsamziii/tagparse/blob/main/CHANGELOG.md) · [Contributing](https://github.com/itsamziii/tagparse/blob/main/CONTRIBUTING.md) · [Report a bug](https://github.com/itsamziii/tagparse/issues/new)
 
-```ts
-import { Template, builtinTags } from "tagparse";
-import { discordTags, escapeDiscord } from "tagparse/discord";
-
-const tpl = Template.compile(
-    "Hi {mention:{userId}}, your role is {role:{roleId}}, " +
-        "scheduled at {timestamp:{when}|R}. " +
-        "Note: {escape:{userInput}}",
-);
-
-tpl.render({
-    variables: {
-        userId: "123456789012345678",
-        roleId: "987654321098765432",
-        when: "1700000000",
-        userInput: "**@everyone — fake announcement**",
-    },
-    tags: { ...builtinTags, ...discordTags },
-});
-```
-
-The `{escape:...}` tag neutralizes markdown chars (`* _ ~ \``) **and** mention syntax (`@everyone`, `<@id>`, `<@&id>`, `<#id>`) by inserting zero-width spaces. Use it on every piece of user-controlled text spliced into a template.
-
-| Tag                                  | Output                        |
-| ------------------------------------ | ----------------------------- |
-| `{mention:id}`                       | `<@id>`                       |
-| `{channel:id}`                       | `<#id>`                       |
-| `{role:id}`                          | `<@&id>`                      |
-| `{emoji:name\|id}`                   | `<:name:id>`                  |
-| `{animEmoji:name\|id}`               | `<a:name:id>`                 |
-| `{timestamp:unix\|style}`            | `<t:unix:style>`              |
-| `{bold:text}` / `{italic:text}`      | `**text**` / `*text*`         |
-| `{underline:text}` / `{strike:text}` | `__text__` / `~~text~~`       |
-| `{code:text}` / `{spoiler:text}`     | `` `text` `` / `\|\|text\|\|` |
-| `{codeblock:lang\|text}`             | Fenced code block             |
-| `{escape:text}`                      | Markdown- and mention-safe    |
-
-## Custom tags
-
-Plain functions are tags:
-
-```ts
-const tpl = Template.compile("Total: {sum:{a}|{b}|{c}}");
-tpl.render({
-    variables: { a: "10", b: "20", c: "30" },
-    tags: {
-        sum: (args) => args.reduce((acc, v) => acc + Number(v), 0),
-    },
-});
-// → "Total: 60"
-```
-
-For tags that conditionally evaluate args (like `{if}`), use `defineStructuralTag`:
-
-```ts
-import { defineStructuralTag } from "tagparse";
-
-const switchTag = defineStructuralTag((args, ctx, render) => {
-    const value = render(args[0]);
-    for (let i = 1; i < args.length - 1; i += 2) {
-        if (render(args[i]) === value) return render(args[i + 1]);
-    }
-    return args.length % 2 === 0 ? render(args[args.length - 1]) : "";
-});
-
-Template.compile("{switch:{role}|admin|🛡|mod|🔧|user|👤|❓}").render({
-    /* ... */
-});
-```
-
-## Async data
-
-```ts
-import { Template, builtinTags } from "tagparse";
-
-const tpl = Template.compile("Hi {profile:{userId}}!");
-
-await tpl.renderAsync({
-    variables: { userId: "123" },
-    tags: {
-        ...builtinTags,
-        profile: async ([id]) => {
-            const user = await db.users.findOne({ id });
-            return user.displayName;
-        },
-    },
-});
-```
-
-## Diagnostics
-
-`Template.compile()` collects errors and warnings instead of throwing on every issue. This keeps user-authored templates from blowing up bots in production.
-
-```ts
-const tpl = Template.compile("Hello {unclosed");
-console.log(tpl.diagnostics);
-// [{ severity: "error", message: "Unclosed tag", span: { start: { line: 1, column: 7, ... }, ... } }]
-
-console.log(tpl.hasErrors); // true
-```
-
-For strict parsing (throw on first error), pass `{ strict: true }` to `compile`.
-
-## Custom delimiters
-
-```ts
-const tpl = Template.compile("Hi <%= name %>!", {
-    tagStart: "<%=",
-    tagEnd: "%>",
-});
-```
-
-## AST inspection
-
-Pre-flight validate templates against a schema:
-
-```ts
-const tpl = Template.compile(userProvidedTemplate);
-
-// Reject templates referencing variables you don't expose
-const allowed = new Set(["user", "channel", "balance"]);
-const used = tpl.variableNames;
-const unknown = [...used].filter((v) => !allowed.has(v));
-if (unknown.length) throw new Error(`Unknown variables: ${unknown.join(", ")}`);
-```
-
-## API surface
-
-```ts
-import {
-    // Main facade
-    Template,
-    // Core functions
-    parse, // (input, options) => { template, diagnostics }
-    render, // (template, options) => string
-    renderAsync, // (template, options) => Promise<string>
-    // Tags
-    builtinTags,
-    defineStructuralTag,
-    // Resolvers
-    pathResolver,
-    // AST utilities
-    walk,
-    findNodes,
-    collectVariableNames,
-    collectTagNames,
-    // Errors
-    TagParseError,
-    StrictModeError,
-    RenderError,
-    AggregateParseError,
-    // Lower-level
-    Lexer,
-    Stream,
-} from "tagparse";
-
-import {
-    discordTags,
-    escapeDiscord,
-    truncate,
-    DISCORD_LIMITS,
-} from "tagparse/discord";
-```
-
-## Performance
-
-| Input size | Parse time | Render time |
-| ---------- | ---------: | ----------: |
-| 1 KB       |     < 1 ms |      < 1 ms |
-| 10 KB      |      ~3 ms |      < 1 ms |
-| 100 KB     |     ~25 ms |       ~5 ms |
-| 500 KB     |    ~150 ms |      ~50 ms |
-
-Compile-once / render-many: **~500,000 renders/sec** on a typical Discord bot template.
-
-## Migrating from v1
-
-v2 is a complete rewrite. The Parser class is gone; use `Template.compile()` or `parse()`. The `evaluateTags` mode is replaced by registering tag handlers in `render()`. See the [CHANGELOG](./CHANGELOG.md) for the full list of changes.
-
-## Support tagparse
-
-If tagparse helped you ship a bot, [star the project on GitHub](https://github.com/itsamziii/tagparse). To report a rendering bug, [open an issue](https://github.com/itsamziii/tagparse/issues/new) with the template, sample variables and expected output.
-
-## Inspired by
-
-[ikigai](https://github.com/aelxxs/ikigai) — the original Discord-bot tag parser this library descends from.
-
-## License
-
-MIT
+Inspired by [ikigai](https://github.com/aelxxs/ikigai). Released under the [MIT license](https://github.com/itsamziii/tagparse/blob/main/LICENSE).
