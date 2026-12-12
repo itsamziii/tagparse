@@ -56,5 +56,8 @@ jobs:
                     git commit -m "Publish documentation for $GITHUB_SHA"
                     git push origin HEAD:gh-pages
                   fi
-                  # Pushes from GITHUB_TOKEN do not trigger a Pages build.
-                  gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+                  # Some branch pushes already queue a build. Only request one if needed.
+                  latest=$(gh api "repos/$GITHUB_REPOSITORY/pages/builds/latest" --jq '.commit')
+                  if [ "$latest" != "$(git rev-parse HEAD)" ]; then
+                    gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+                  fi
