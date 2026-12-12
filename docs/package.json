@@ -8,5 +8,9 @@
     "dependencies": {
         "vitepress": "^1.6.4",
         "vue": "^3.5.47"
+    },
+    "overrides": {
+        "vite": "7.3.8",
+        "@vitejs/plugin-vue": "^6.0.0"
     }
 }
