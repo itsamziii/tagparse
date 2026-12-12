@@ -1,5 +1,11 @@
 # tagparse
 
+## 2.0.3
+
+### Patch Changes
+
+- 63e9e09: Keep Discord truncate() output within the requested code point limit even when the ellipsis alone would exceed it. Update the npm description and welcome message example.
+
 ## 2.0.2
 
 ### Patch Changes
