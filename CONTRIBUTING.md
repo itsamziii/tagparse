@@ -71,3 +71,11 @@ Pick the bump type, write a one-line summary, and commit the generated file in
 
 `main` is the release branch; merging a changeset there opens an automated
 release PR. You never publish to npm by hand.
+
+## Documentation
+
+Use Node.js 24 and run `npm ci --prefix docs`, then `npm run dev --prefix docs`.
+The playground bundles the library directly from `src/`. Edit the Markdown in
+`docs/` and add new pages to `docs/.vitepress/config.mts`. Run
+`npm run build --prefix docs` to check links and generate the static site.
+The Documentation workflow publishes changes to the site and library on main.

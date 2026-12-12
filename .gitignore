@@ -131,3 +131,4 @@ dist
 
 # macOS
 .DS_Store
+docs/.vitepress/cache/
