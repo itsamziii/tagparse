@@ -6,6 +6,9 @@ const DEFAULT_TAG_START = "{";
 const DEFAULT_TAG_END = "}";
 const DEFAULT_ESCAPE = "\\";
 
+const OPEN = [0x7b] as const;
+const CLOSE = [0x7d] as const;
+
 function requiredCodePoint(value: string): number {
     const cp = value.codePointAt(0);
     if (cp === undefined) {
@@ -46,8 +49,14 @@ export class Lexer implements Iterable<Token> {
         if (this.escapeChar.length !== 1)
             throw new Error("escapeChar must be exactly one character");
 
-        this.tagStartCps = [...this.tagStart].map((c) => requiredCodePoint(c));
-        this.tagEndCps = [...this.tagEnd].map((c) => requiredCodePoint(c));
+        this.tagStartCps =
+            this.tagStart === DEFAULT_TAG_START
+                ? OPEN
+                : Array.from(this.tagStart, requiredCodePoint);
+        this.tagEndCps =
+            this.tagEnd === DEFAULT_TAG_END
+                ? CLOSE
+                : Array.from(this.tagEnd, requiredCodePoint);
         this.escapeCp = requiredCodePoint(this.escapeChar);
     }
 
@@ -78,7 +87,10 @@ export class Lexer implements Iterable<Token> {
             }
 
             // Multi-character delimiter detection.
-            if (stream.matches(this.tagStartCps)) {
+            if (
+                cp === this.tagStartCps[0] &&
+                stream.matches(this.tagStartCps)
+            ) {
                 const value = stream.advanceN(this.tagStartCps.length);
                 yield {
                     kind: TokenKind.TagStart,
@@ -89,7 +101,11 @@ export class Lexer implements Iterable<Token> {
                 continue;
             }
 
-            if (tagDepth > 0 && stream.matches(this.tagEndCps)) {
+            if (
+                tagDepth > 0 &&
+                cp === this.tagEndCps[0] &&
+                stream.matches(this.tagEndCps)
+            ) {
                 const value = stream.advanceN(this.tagEndCps.length);
                 yield {
                     kind: TokenKind.TagEnd,
@@ -123,22 +139,30 @@ export class Lexer implements Iterable<Token> {
             }
 
             // Plain text run — collect until we hit something special.
-            const runStart = stream.position;
-            let run = "";
+            const runStart = stream.codeUnitOffset;
             while (!stream.eof()) {
                 const c = stream.peek();
                 if (c === this.escapeCp) break;
-                if (stream.matches(this.tagStartCps)) break;
+                if (
+                    c === this.tagStartCps[0] &&
+                    stream.matches(this.tagStartCps)
+                )
+                    break;
                 if (tagDepth > 0) {
-                    if (stream.matches(this.tagEndCps)) break;
+                    if (
+                        c === this.tagEndCps[0] &&
+                        stream.matches(this.tagEndCps)
+                    )
+                        break;
                     if (c === 0x3a /* : */ || c === 0x7c /* | */) break;
                 }
                 stream.advance();
-                run += String.fromCodePoint(c);
             }
-            if (run.length > 0) {
-                yield textToken(run, runStart, stream.position);
-            }
+            yield textToken(
+                this.input.slice(runStart, stream.codeUnitOffset),
+                start,
+                stream.position,
+            );
         }
 
         yield {

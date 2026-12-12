@@ -81,8 +81,24 @@ export function render<Ctx = unknown>(
     template: CompiledTemplate,
     options: RenderOptions<Ctx> = {},
 ): string {
+    const variables = options.variables;
+    // Plain interpolation needs no handler context, locals map or resolver
+    // closure. Check the shape before evaluating any lazy values.
+    if (
+        typeof variables !== "function" &&
+        !options.onMissingVariable &&
+        template.nodes.every((node) => node.kind !== NodeKind.Tag)
+    ) {
+        let text = "";
+        for (const node of template.nodes) {
+            if (node.kind === NodeKind.Text) text += node.value;
+            else if (node.kind === NodeKind.Variable && variables)
+                text += stringify(recordValue(variables, node.name));
+        }
+        return text;
+    }
     const data = (options.data ?? ({} as Ctx)) as Ctx;
-    const resolver = normalizeResolver(options.variables);
+    const resolver = normalizeResolver(variables);
     const tags = options.tags ?? {};
 
     const ctx: RenderContext<Ctx> = {
@@ -237,24 +253,23 @@ export function normalizeResolver<Ctx>(
 ): VariableResolver<Ctx> | undefined {
     if (!v) return undefined;
     if (typeof v === "function") return v;
-    return (name: string) => {
-        if (!Object.hasOwn(v, name)) return undefined;
-        const value = v[name];
-        if (value === undefined) return undefined;
-        if (typeof value === "function") {
-            if ((value as (...a: unknown[]) => unknown).length === 0) {
-                try {
-                    return (value as () => unknown)() as ReturnType<
-                        VariableResolver<Ctx>
-                    >;
-                } catch {
-                    return undefined;
-                }
-            }
-            return undefined;
-        }
-        return value as ReturnType<VariableResolver<Ctx>>;
-    };
+    return (name: string) => recordValue(v, name);
+}
+
+function recordValue(
+    v: Record<string, unknown>,
+    name: string,
+): ReturnType<VariableResolver> {
+    if (!Object.hasOwn(v, name)) return undefined;
+    const value = v[name];
+    if (typeof value !== "function")
+        return value as ReturnType<VariableResolver>;
+    if (value.length !== 0) return undefined;
+    try {
+        return value() as ReturnType<VariableResolver>;
+    } catch {
+        return undefined;
+    }
 }
 
 /**
@@ -300,7 +315,11 @@ export function withLocals<Ctx>(
     ctx: RenderContext<Ctx>,
     locals: Record<string, unknown>,
 ): RenderContext<Ctx> {
-    const merged = new Map(ctx.locals);
-    for (const [k, val] of Object.entries(locals)) merged.set(k, val);
+    // Preserve a separate scope per iteration, including async renders, without
+    // allocating an array of key/value pairs for every item.
+    const merged = ctx.locals.size
+        ? new Map(ctx.locals)
+        : new Map<string, unknown>();
+    for (const key of Object.keys(locals)) merged.set(key, locals[key]);
     return { ...ctx, locals: merged, depth: ctx.depth + 1 };
 }

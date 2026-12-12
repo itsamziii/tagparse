@@ -12,6 +12,35 @@ describe("Template.render", () => {
         );
     });
 
+    it("keeps lazy values, missing keys and value formatting in plain messages", () => {
+        let calls = 0;
+        const variables = {
+            count: () => ++calls,
+            invalid: () => {
+                throw new Error("absent");
+            },
+            object: { key: true },
+            items: [1, 2],
+        };
+        const tpl = Template.compile(
+            "{count}/{count}/{invalid}/{toString}/{object}/{items}",
+        );
+        expect(tpl.render({ variables })).toBe('1/2///{"key":true}/[1,2]');
+        expect(tpl.render({ variables })).toBe('3/4///{"key":true}/[1,2]');
+    });
+
+    it("does not evaluate a lazy prefix twice before a tag", () => {
+        let calls = 0;
+        const tpl = Template.compile("{count} {upper:ok}");
+        expect(
+            tpl.render({
+                variables: { count: () => ++calls },
+                tags: builtinTags,
+            }),
+        ).toBe("1 OK");
+        expect(calls).toBe(1);
+    });
+
     it("substitutes variables from a resolver function", () => {
         const tpl = Template.compile("Hello {user}!");
         expect(tpl.render({ variables: (name) => name.toUpperCase() })).toBe(
