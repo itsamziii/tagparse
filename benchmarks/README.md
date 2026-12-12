@@ -10,6 +10,7 @@ npm ci --prefix benchmarks --ignore-scripts
 pnpm run build
 node benchmarks/compatibility.mjs
 node benchmarks/render-compatibility.mjs
+node benchmarks/list-compatibility.mjs
 node benchmarks/profile.mjs
 node benchmarks/compare.mjs
 ```
@@ -17,6 +18,8 @@ node benchmarks/compare.mjs
 The local engine is the built ESM package. Rebuild after changing the source. The isolated npm lockfile pins tagparse 2.0.3 and 2.1.0, Eta 4.6.1, Handlebars 4.7.10 and Mustache 4.2.0. These packages are only needed for the benchmark suite. The compatibility check compares tokens, positions, trees and diagnostics for 10,000 seeded inputs against 2.0.3.
 
 The render check compares the current build with npm 2.1.0 on 20,000 generated templates, each reused with three input records. It checks diagnostics, exact output and nesting limits. Use `SEED=12345 node benchmarks/render-compatibility.mjs` to change the default seed of 210032.
+
+The list check compares 10,000 mixed arrays with npm 2.1.0, including getters, custom JSON serialization, cycles, sparse slots and mutations during rendering. It compares both output and the order of observable reads.
 
 Use `node benchmarks/compare.mjs --focus --json` for the local build, npm 2.1.0 and Eta only. The default comparison also includes npm 2.0.3, Handlebars and Mustache.
 
@@ -42,3 +45,21 @@ All engines receive the same records and produce unescaped text. Handlebars and 
 - **Latency** times 100,000 additional individual calls, checking output after each timer stops. The p50, p95 and p99 values use nearest ranks in microseconds. Timer overhead matters for sub-microsecond calls.
 
 The summary reports the median of six process results per engine and workload. The latency percentiles describe synchronous calls under continuous single-threaded load. They exclude queueing, network requests, Discord delivery and concurrent users. Results depend on the chosen syntax, engine features and hardware. Use representative templates before choosing a library.
+
+## Scaling and sustained rendering
+
+Run these separately from the main comparison to avoid CPU contention.
+
+```sh
+node benchmarks/scale.mjs --json > scale.json
+node benchmarks/load.mjs --json > load.json
+```
+
+Both commands compare the local build with Tagparse 2.1.0 and Eta 4.6.1. They rotate engine order for six rounds with one process per engine per scenario. The runner checks exact output before timing. Timed calls include UTF-8 byte counting, with byte totals verified after timing.
+
+- The scaling run alternates two emoji rosters of 2, 10 or 100 strings. Each batch renders 200,000 total items. Each process reports the median of five measured batches after two warm-ups.
+- The load run renders a welcome, a conditional and a comma-separated roster for each of 2,048 records with 0–20 members. Each process warms up for ten passes and measures 180 passes, or 1,105,920 renders. One rate covers the entire timed interval, including garbage collection.
+
+Divide Eta's median renders per second by the local median to get the relative time per render. A ratio below 2 means the local build sustained more than half of Eta's throughput. This comparison covers repeated synchronous rendering on these inputs. First use, tail latencies, asynchronous calls, custom handlers and nested templates are separate questions.
+
+On runtimes with Node's `process.getBuiltinModule("node:util").types.isProxy`, simple built-in rosters can read ordinary arrays directly. Runtimes without this API, including Node 18, retain normal array serialization. Use the same Node version for both engines.

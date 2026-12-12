@@ -2,6 +2,7 @@ import type {
     ArgumentNode,
     CompiledTemplate,
     RenderContext,
+    TagHandler,
     TagNode,
     TemplateNode,
     VariableResolver,
@@ -9,7 +10,13 @@ import type {
 import { NodeKind } from "../../types.js";
 import { RenderError } from "../errors/Errors.js";
 import { renderBuiltin } from "../tags/builtins.js";
-import { type AnyTagHandler, isStructural, stringify } from "./Handlers.js";
+import {
+    type AnyTagHandler,
+    isStructural,
+    type StructuralTagHandler,
+    stringify,
+} from "./Handlers.js";
+import { planFor, type TaggedPlan } from "./Plan.js";
 
 export {
     type AnyTagHandler,
@@ -51,13 +58,24 @@ export function render<Ctx = unknown>(
     options: RenderOptions<Ctx> = {},
 ): string {
     const variables = options.variables;
+    const simple =
+        typeof variables !== "function" && !options.onMissingVariable;
+    if (simple && variables) {
+        const plan = planFor(template);
+        if (plan?.kind === "text") {
+            let out = plan.lead;
+            for (const field of plan.fields) {
+                const v = recordValue(variables, field.key);
+                out += typeof v === "string" ? v : stringify(v);
+                out += field.after;
+            }
+            return out;
+        }
+        if (plan) return renderPlannedTag(plan, variables, options);
+    }
     // Plain interpolation needs no handler context, locals map or resolver
     // closure. Check the shape before evaluating any lazy values.
-    if (
-        typeof variables !== "function" &&
-        !options.onMissingVariable &&
-        template.nodes.every((node) => node.kind !== NodeKind.Tag)
-    ) {
+    if (simple && template.nodes.every((node) => node.kind !== NodeKind.Tag)) {
         let text = "";
         for (const node of template.nodes) {
             if (node.kind === NodeKind.Text) text += node.value;
@@ -77,6 +95,89 @@ export function render<Ctx = unknown>(
     };
 
     return renderNodes(template.nodes, ctx, resolver, tags, options);
+}
+
+// Preserve lookup order even when a prefix getter changes the tag registry.
+// A custom handler resumes at the tag, without replaying earlier variables.
+function renderPlannedTag<Ctx>(
+    plan: TaggedPlan,
+    variables: Record<string, unknown>,
+    options: RenderOptions<Ctx>,
+): string {
+    const data = options.data ?? ({} as Ctx);
+    const tags = options.tags ?? {};
+    let prefix = plan.before;
+    if (plan.name !== undefined) {
+        const v = recordValue(variables, plan.name);
+        if (v != null) prefix += typeof v === "string" ? v : stringify(v);
+        else
+            prefix +=
+                options.onMissingVariable?.(plan.name, {
+                    data,
+                    depth: 0,
+                    locals: new Map(),
+                }) ?? "";
+    }
+    prefix += plan.middle;
+    const node = plan.tag;
+    const handler = tags[node.name];
+    if (handler && structural(node, handler)) {
+        try {
+            const handle = handler.handle;
+            if (handle === plan.handle) {
+                const v = recordValue(variables, plan.variable);
+                const value =
+                    v ??
+                    options.onMissingVariable?.(plan.variable, {
+                        data,
+                        depth: 1,
+                        locals: new Map(),
+                    });
+                return prefix + plan.apply(value) + plan.after;
+            }
+            const ctx = { data, depth: 0, locals: new Map() };
+            return (
+                prefix +
+                renderStructural(
+                    node,
+                    handler,
+                    handle,
+                    ctx,
+                    normalizeResolver(variables),
+                    tags,
+                    options,
+                ) +
+                plan.after
+            );
+        } catch (err) {
+            throw tagError(node, err);
+        }
+    }
+    const ctx = { data, locals: new Map(), depth: 0 };
+    return (
+        prefix +
+        renderOrdinary(
+            node,
+            handler,
+            ctx,
+            normalizeResolver(variables),
+            tags,
+            options,
+        ) +
+        plan.after
+    );
+}
+
+// The marker itself can be an accessor. Wrap its error just like a handler error.
+function structural<Ctx>(
+    node: TagNode,
+    handler: AnyTagHandler<Ctx>,
+): handler is StructuralTagHandler<Ctx> {
+    try {
+        return isStructural(handler);
+    } catch (err) {
+        throw tagError(node, err);
+    }
 }
 
 function renderNodes<Ctx>(
@@ -118,19 +219,72 @@ function renderNode<Ctx>(
             return fallback ?? "";
         }
         case NodeKind.Tag: {
-            return renderTag(node, ctx, resolver, tags, options);
+            const handler = tags[node.name];
+            if (!handler || !structural(node, handler))
+                return renderOrdinary(
+                    node,
+                    handler,
+                    ctx,
+                    resolver,
+                    tags,
+                    options,
+                );
+            try {
+                return renderStructural(
+                    node,
+                    handler,
+                    handler.handle,
+                    ctx,
+                    resolver,
+                    tags,
+                    options,
+                );
+            } catch (err) {
+                throw tagError(node, err);
+            }
         }
     }
 }
 
-function renderTag<Ctx>(
+function renderStructural<Ctx>(
     node: TagNode,
+    handler: StructuralTagHandler<Ctx>,
+    handle: StructuralTagHandler<Ctx>["handle"],
     ctx: RenderContext<Ctx>,
     resolver: VariableResolver<Ctx> | undefined,
     tags: Readonly<Record<string, AnyTagHandler<Ctx>>>,
     options: RenderOptions<Ctx>,
 ): string {
-    const handler = tags[node.name];
+    const args = node.args;
+    const renderArgFn = (
+        arg: ArgumentNode,
+        locals?: Record<string, unknown>,
+    ): string => {
+        if (!locals) return renderArg(arg, ctx, resolver, tags, options);
+        return renderNodes(
+            arg.nodes,
+            withLocals(ctx, locals),
+            resolver,
+            tags,
+            options,
+        );
+    };
+    if (ctx.depth < MAX_RENDER_DEPTH) {
+        const value = renderBuiltin(handle, args, renderArgFn);
+        if (value !== undefined) return value;
+    }
+    const result = Reflect.apply(handle, handler, [args, ctx, renderArgFn]);
+    return tagResult(node, result);
+}
+
+function renderOrdinary<Ctx>(
+    node: TagNode,
+    handler: TagHandler<Ctx> | undefined,
+    ctx: RenderContext<Ctx>,
+    resolver: VariableResolver<Ctx> | undefined,
+    tags: Readonly<Record<string, AnyTagHandler<Ctx>>>,
+    options: RenderOptions<Ctx>,
+): string {
     if (!handler) {
         const evaledArgs = node.args.map((a) =>
             renderArg(a, ctx, resolver, tags, options),
@@ -140,72 +294,39 @@ function renderTag<Ctx>(
     }
 
     try {
-        if (isStructural(handler)) {
-            // Compare the actual implementation, never the tag name. Getters on
-            // the registry and handler must run only once, even on fallback.
-            const handle = handler.handle;
-            const args = node.args;
-            const renderArgFn = (
-                arg: ArgumentNode,
-                locals?: Record<string, unknown>,
-            ): string => {
-                if (!locals)
-                    return renderArg(arg, ctx, resolver, tags, options);
-                return renderNodes(
-                    arg.nodes,
-                    withLocals(ctx, locals),
-                    resolver,
-                    tags,
-                    options,
-                );
-            };
-            if (ctx.depth < MAX_RENDER_DEPTH) {
-                const value = renderBuiltin(handle, args, renderArgFn);
-                if (value !== undefined) return value;
-            }
-            const result = Reflect.apply(handle, handler, [
-                args,
-                ctx,
-                renderArgFn,
-            ]);
-            if (
-                result &&
-                typeof (result as unknown as Promise<unknown>).then ===
-                    "function"
-            ) {
-                throw new RenderError(
-                    `Tag '${node.name}' returned a Promise; use renderAsync() for async tags.`,
-                    { tagName: node.name, span: node.span },
-                );
-            }
-            return stringify(result);
-        }
-
         const eagerArgs = node.args.map((a) =>
             renderArg(a, ctx, resolver, tags, options),
         );
         const result = handler(eagerArgs, ctx);
-        if (
-            result &&
-            typeof (result as unknown as Promise<unknown>).then === "function"
-        ) {
-            throw new RenderError(
-                `Tag '${node.name}' returned a Promise; use renderAsync() for async tags.`,
-                { tagName: node.name, span: node.span },
-            );
-        }
-        return stringify(result);
+        return tagResult(node, result);
     } catch (err) {
-        if (err instanceof RenderError) throw err;
+        throw tagError(node, err);
+    }
+}
+
+function tagResult(node: TagNode, result: unknown) {
+    if (
+        result &&
+        typeof (result as unknown as Promise<unknown>).then === "function"
+    ) {
         throw new RenderError(
-            `Tag '${node.name}' threw during render: ${(err as Error).message}`,
-            {
-                tagName: node.name,
-                span: node.span,
-                cause: err,
-            },
+            `Tag '${node.name}' returned a Promise; use renderAsync() for async tags.`,
+            { tagName: node.name, span: node.span },
         );
     }
+    return stringify(result);
+}
+
+function tagError(node: TagNode, err: unknown) {
+    if (err instanceof RenderError) return err;
+    return new RenderError(
+        `Tag '${node.name}' threw during render: ${(err as Error).message}`,
+        {
+            tagName: node.name,
+            span: node.span,
+            cause: err,
+        },
+    );
 }
 
 function renderArg<Ctx>(

@@ -1,0 +1,221 @@
+import { describe, expect, it } from "vitest";
+import {
+    builtinTags,
+    defineStructuralTag,
+    parse,
+    RenderError,
+    render,
+    Template,
+} from "../src/index.js";
+
+const tags = builtinTags;
+const roster = Template.compile("Team {each:{list}|[{it}]| / }");
+
+describe("prepared record rendering", () => {
+    it("keeps getters and nested serialization interleaved and uses original JSON keys", () => {
+        const trace: string[] = [];
+        const list = Object.defineProperties([], {
+            0: {
+                get() {
+                    trace.push("first");
+                    return "x";
+                },
+            },
+            1: {
+                get() {
+                    trace.push("second");
+                    return {
+                        toJSON(key: string) {
+                            trace.push(key);
+                            return { key };
+                        },
+                    };
+                },
+            },
+            2: {
+                get() {
+                    trace.push("last");
+                    return "y";
+                },
+            },
+        });
+        expect(roster.render({ tags, variables: { list } })).toBe(
+            'Team [x] / [{"key":"1"}] / [y]',
+        );
+        expect(trace).toEqual(["first", "second", "1", "last"]);
+    });
+    it("honors length snapshots, sparse elements and JSON primitive conversions", () => {
+        const list: unknown[] = [
+            "x",
+            false,
+            NaN,
+            Infinity,
+            -0,
+            undefined,
+            null,
+            Symbol("x"),
+            true,
+        ];
+        Object.defineProperty(list, 0, {
+            get() {
+                list.push("ignored");
+                return "x";
+            },
+        });
+        expect(roster.render({ tags, variables: { list } })).toBe(
+            "Team [x] / [false] / [] / [] / [0] / [] / [] / [] / [true]",
+        );
+        expect(list).toHaveLength(10);
+    });
+    it("discards partial output on failed serialization without replaying any reads", () => {
+        for (const mode of ["cycle", "bigint", "throw"]) {
+            const list: unknown[] = ["ok", 0, "unread"];
+            let reads = 0;
+            Object.defineProperty(list, 1, {
+                get() {
+                    reads++;
+                    if (mode === "throw") throw Error("bad item");
+                    return mode === "cycle" ? { nested: list } : 3n;
+                },
+            });
+            Object.defineProperty(list, 2, {
+                get() {
+                    reads++;
+                    return "bad";
+                },
+            });
+            expect(roster.render({ tags, variables: { list } })).toBe("Team ");
+            expect(reads).toBe(1);
+        }
+    });
+    it("observes exactly the same proxy operations as the general interpreter", () => {
+        function run(compiled: boolean) {
+            const trace: string[] = [];
+            const list = new Proxy(["x", "y"], {
+                get(a, key) {
+                    trace.push(String(key));
+                    return Reflect.get(a, key);
+                },
+                getPrototypeOf(a) {
+                    trace.push("prototype");
+                    return Reflect.getPrototypeOf(a);
+                },
+            });
+            const options = { tags, variables: { list } };
+            const value = compiled
+                ? roster.render(options)
+                : render(parse(roster.source).template, options);
+            return { value, trace };
+        }
+        expect(run(true)).toEqual(run(false));
+    });
+    it("defers to custom serializers and never calls an input's join method", () => {
+        const list = Object.assign(["a"], {
+            join: null,
+            toJSON: () => ["b", "c"],
+        });
+        expect(roster.render({ tags, variables: { list } })).toBe(
+            "Team [b] / [c]",
+        );
+        const second = Object.assign(["j", "k"], { join: () => "wrong" });
+        expect(roster.render({ tags, variables: { list: second } })).toBe(
+            "Team [j] / [k]",
+        );
+    });
+    it("resolves overrides after the prefix and never replays it", () => {
+        const tpl = Template.compile("Hi {name} {if:{flag}|yes|no}!");
+        const events: string[] = [];
+        const custom = defineStructuralTag(() => {
+            events.push("custom");
+            return "changed";
+        });
+        let current = tags.if;
+        const options = {
+            tags: {
+                get if() {
+                    events.push("handler");
+                    return current;
+                },
+            },
+            variables: {
+                get name() {
+                    events.push("name");
+                    current = custom;
+                    return "Jo";
+                },
+                get flag() {
+                    events.push("flag");
+                    return true;
+                },
+            },
+        };
+        expect(tpl.render(options)).toBe("Hi Jo changed!");
+        expect(events).toEqual(["name", "handler", "custom"]);
+        expect(
+            tpl.render({ tags, variables: { name: "Jo", flag: "no" } }),
+        ).toBe("Hi Jo no!");
+    });
+    it("wraps throwing handler accessors with the original error and span", () => {
+        const reason = Error("marker");
+        const each = {
+            get structural(): true {
+                throw reason;
+            },
+            handle: tags.each.handle,
+        };
+        expect(() =>
+            roster.render({ tags: { each }, variables: { list: ["x"] } }),
+        ).toThrow(
+            expect.objectContaining({
+                name: "RenderError",
+                cause: reason,
+                tagName: "each",
+            }),
+        );
+        expect(() =>
+            roster.render({
+                tags,
+                variables: {
+                    get list() {
+                        throw reason;
+                    },
+                },
+            }),
+        ).toThrow(RenderError);
+    });
+    it("retains hooks that appear during lookup and honors lazy records", () => {
+        const tpl = Template.compile("{user} {unless:{disabled}|ON|OFF}");
+        const calls: string[] = [];
+        const options = {
+            tags,
+            variables: {
+                user() {
+                    calls.push("user");
+                    return "Jo";
+                },
+            },
+            get onMissingVariable() {
+                calls.push("hook");
+                return calls.length < 3
+                    ? undefined
+                    : (name: string) => {
+                          calls.push(name);
+                          return "true";
+                      };
+            },
+        };
+        expect(tpl.render(options)).toBe("Jo OFF");
+        expect(calls).toEqual(["hook", "user", "hook", "disabled"]);
+    });
+    it("reuses plain templates without retaining values between renders", () => {
+        const tpl = Template.compile("{x}{x}-{y}!");
+        let calls = 0;
+        expect(tpl.render({ variables: { x: () => ++calls, y: ["a"] } })).toBe(
+            '12-["a"]!',
+        );
+        expect(
+            tpl.render({ variables: Object.create({ x: "inherited" }) }),
+        ).toBe("-!");
+        expect(tpl.render({ variables: { x: "a", y: "b" } })).toBe("aa-b!");
+    });
+});

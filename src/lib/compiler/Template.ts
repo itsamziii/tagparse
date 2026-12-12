@@ -6,6 +6,7 @@ import type {
 } from "../../types.js";
 import { parse } from "../parser/Parser.js";
 import { collectTagNames, collectVariableNames } from "../visitor/Visitor.js";
+import { prepare } from "./Plan.js";
 import { type RenderOptions, render } from "./Render.js";
 import { type RenderAsyncOptions, renderAsync } from "./RenderAsync.js";
 
@@ -27,6 +28,7 @@ export class Template {
         diagnostics: readonly ParseDiagnostic[],
     ) {
         this.compiled = compiled;
+        prepare(compiled);
         this.diagnostics = diagnostics;
     }
 

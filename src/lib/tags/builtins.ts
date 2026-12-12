@@ -51,7 +51,7 @@ function maybeAwait<T>(
  * comma-separated string. Comma items are trimmed; JSON string items are used
  * verbatim.
  */
-function toItems(list: string): string[] {
+export function toItems(list: string): string[] {
     const trimmed = list.trim();
     if (
         trimmed.length >= 2 &&
@@ -168,6 +168,25 @@ export const eachTag: StructuralTagHandler = defineStructuralTag(
     },
 );
 
+// Only literal text around one {it} can be joined without per-item locals.
+// Both the compiler and the interpreter must accept the same body shapes.
+export function itemWrapper(body: ArgumentNode) {
+    const nodes = body.nodes;
+    const start = nodes[0];
+    const prefix = start?.kind === NodeKind.Text ? start.value : "";
+    const index = start?.kind === NodeKind.Text ? 1 : 0;
+    const item = nodes[index];
+    const suffix = nodes[index + 1];
+    if (
+        item?.kind !== NodeKind.Variable ||
+        item.name !== "it" ||
+        (suffix && suffix.kind !== NodeKind.Text) ||
+        nodes.length > index + 2
+    )
+        return;
+    return { before: prefix, after: suffix?.value ?? "" };
+}
+
 // Capture the original implementations so replacing a built-in's handle
 // also replaces its behavior in the synchronous renderer.
 const handleEach = eachTag.handle;
@@ -194,23 +213,12 @@ export function renderBuiltin(
     }
     // A single {it} with optional literal wrappers needs no per-item context.
     const separator = args[2];
-    const nodes = body.nodes;
-    const start = nodes[0];
-    const prefix = start?.kind === NodeKind.Text ? start.value : "";
-    const index = start?.kind === NodeKind.Text ? 1 : 0;
-    const item = nodes[index];
-    const suffix = nodes[index + 1];
-    if (
-        item?.kind !== NodeKind.Variable ||
-        item.name !== "it" ||
-        (suffix && suffix.kind !== NodeKind.Text) ||
-        nodes.length > index + 2
-    )
-        return;
+    const wrapper = itemWrapper(body);
+    if (!wrapper) return;
+    const { before: prefix, after: end } = wrapper;
     const items = toItems(render(first));
     if (!items.length) return "";
     const sep = separator ? render(separator) : "";
-    const end = suffix?.value ?? "";
     if (items.length === 1) return prefix + items[0] + end;
     return prefix + items.join(end + sep + prefix) + end;
 }
