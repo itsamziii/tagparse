@@ -215,6 +215,45 @@ describe("prepared record rendering", () => {
         Object.assign(tpl, { compiled: Template.compile("Bye {a}").compiled });
         expect(tpl.render(options)).toBe("Bye x");
     });
+    it("reads the compiled tree once per render", () => {
+        const hello = Template.compile("Hello {name}");
+        const bye = Template.compile("Bye {name}").compiled;
+        let reads = 0;
+        const wrapper = new Proxy(hello, {
+            get(target, key, receiver) {
+                if (key !== "compiled")
+                    return Reflect.get(target, key, receiver);
+                return ++reads === 1 ? bye : target.compiled;
+            },
+        });
+        expect(wrapper.render({ variables: { name: "Alice" } })).toBe(
+            "Bye Alice",
+        );
+        expect(reads).toBe(1);
+    });
+    it("keeps a list whose items nest deeper than a proxy can serialize", () => {
+        let nested: unknown = "end";
+        for (let i = 0; i < 3000; i++) nested = [nested];
+        const tpl = Template.compile("{each:{x}|[{it}]|,}");
+        const options = { tags, variables: { x: ["hello", nested] } };
+        expect(tpl.render(options)).toBe(render(tpl.compiled, options));
+        expect(tpl.render(options).length).toBeGreaterThan(0);
+    });
+    it("reads each element once when separators overflow the string limit", () => {
+        let reads = 0;
+        const x = Array(10_000).fill("");
+        Object.defineProperty(x, 0, {
+            get() {
+                if (++reads > 1) throw new Error("read twice");
+                return "first";
+            },
+        });
+        const tpl = Template.compile(`{each:{x}|{it}|${"a".repeat(55_000)}}`);
+        expect(() => tpl.render({ tags, variables: { x } })).toThrow(
+            /Invalid string length/,
+        );
+        expect(reads).toBe(1);
+    });
     it("reuses plain templates without retaining values between renders", () => {
         const tpl = Template.compile("{x}{x}-{y}!");
         let calls = 0;

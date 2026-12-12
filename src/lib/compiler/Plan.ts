@@ -22,13 +22,17 @@ const eachHandle = eachTag.handle;
 // without this API keep the normal serialization path (including browsers).
 const runtime = globalThis as typeof globalThis & {
     process?: {
-        getBuiltinModule?: (
-            name: string,
-        ) => { types: { isProxy: (obj: unknown) => boolean } } | undefined;
+        getBuiltinModule?: (name: string) =>
+            | {
+                  types?: { isProxy: (obj: unknown) => boolean };
+                  constants?: { MAX_STRING_LENGTH: number };
+              }
+            | undefined;
     };
 };
-const isProxy =
-    runtime.process?.getBuiltinModule?.("node:util")?.types?.isProxy;
+const builtin = runtime.process?.getBuiltinModule;
+const isProxy = builtin?.("node:util")?.types?.isProxy;
+const maxLength = builtin?.("node:buffer")?.constants?.MAX_STRING_LENGTH ?? 0;
 
 type Action = (v: unknown) => string;
 export type Plan = TaggedPlan | TextPlan;
@@ -85,49 +89,66 @@ function remaining(
     return toItems(json).slice(start);
 }
 
-function joinDirect(
+function onlyDataProperties(list: unknown[], last: number) {
+    for (let i = 0; i <= last; i++) {
+        const own = Object.getOwnPropertyDescriptor(list, i);
+        if (own ? !("value" in own) : i in list) return false;
+    }
+    return true;
+}
+
+function joinOrDefer(
     list: unknown[],
     before: string,
     between: string,
     after: string,
-): string {
+): string | undefined {
     const n = list.length;
     if (!n) return "";
     let out = before;
-    for (let i = 0; i < n; i++) {
-        let item: unknown;
-        try {
-            item = list[i];
-        } catch {
-            return "";
+    let i = 0;
+    try {
+        for (; i < n; i++) {
+            let item: unknown;
+            try {
+                item = list[i];
+            } catch {
+                return "";
+            }
+            if (i) out += between;
+            if (typeof item === "string") {
+                out += item;
+                continue;
+            }
+            if (item == null || typeof item === "symbol") continue;
+            if (typeof item === "boolean") {
+                out += String(item);
+                continue;
+            }
+            if (typeof item === "number") {
+                if (Number.isFinite(item)) out += String(item);
+                continue;
+            }
+            if (onlyDataProperties(list, i)) return;
+            let tail: string[];
+            try {
+                tail = remaining(list, n, i, item);
+            } catch {
+                return "";
+            }
+            return out + tail.join(between) + after;
         }
-        if (i) out += between;
-        if (typeof item === "string") {
-            out += item;
-            continue;
-        }
-        if (item == null || typeof item === "symbol") continue;
-        if (typeof item === "boolean") {
-            out += String(item);
-            continue;
-        }
-        if (typeof item === "number") {
-            if (Number.isFinite(item)) out += String(item);
-            continue;
-        }
-        let tail: string[];
-        try {
-            tail = remaining(list, n, i, item);
-        } catch {
-            return "";
-        }
-        return out + tail.join(between) + after;
+        return out + after;
+    } catch (err) {
+        if (err instanceof RangeError && onlyDataProperties(list, i)) return;
+        throw err;
     }
-    return out + after;
 }
 
 function listFormatter(before: string, after: string, sep: string): Action {
     const between = after + sep + before;
+    const separatorsOverflow = (n: number) =>
+        before.length + after.length + (n - 1) * between.length > maxLength;
     const serialized = (value: unknown) => {
         const items = toItems(stringify(value));
         return items.length ? before + items.join(between) + after : "";
@@ -135,21 +156,18 @@ function listFormatter(before: string, after: string, sep: string): Action {
     return (value) => {
         if (
             !isProxy ||
+            !maxLength ||
             isProxy(value) ||
             !Array.isArray(value) ||
             // Bound the work on huge sparse inputs. The usual serializer
             // handles oversized lists and its own string length limits.
             value.length > 100_000 ||
             Object.getPrototypeOf(value) !== Array.prototype ||
-            "toJSON" in value
+            "toJSON" in value ||
+            separatorsOverflow(value.length)
         )
             return serialized(value);
-        try {
-            return joinDirect(value, before, between, after);
-        } catch (err) {
-            if (!(err instanceof RangeError)) throw err;
-            return serialized(value);
-        }
+        return joinOrDefer(value, before, between, after) ?? serialized(value);
     };
 }
 

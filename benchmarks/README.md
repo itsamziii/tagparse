@@ -52,14 +52,18 @@ Run these separately from the main comparison to avoid CPU contention.
 
 ```sh
 node benchmarks/scale.mjs --json > scale.json
+node benchmarks/objects.mjs --json > objects.json
 node benchmarks/load.mjs --json > load.json
 ```
 
-Both commands compare the local build with Tagparse 2.1.0 and Eta 4.6.1. They rotate engine order for six rounds with one process per engine per scenario. The runner checks exact output before timing. Timed calls include UTF-8 byte counting, with byte totals verified after timing.
+All three commands compare the local build with Tagparse 2.1.0 and Eta 4.6.1. They rotate engine order for six rounds with one process per engine per scenario. The runner checks exact output before timing. Timed calls include UTF-8 byte counting, with byte totals verified after timing.
 
 - The scaling run alternates two emoji rosters of 2, 10 or 100 strings. Each batch renders 200,000 total items. Each process reports the median of five measured batches after two warm-ups.
+- The object run formats five plain objects with 10 or 50 numeric fields as `[{it}]` items separated by commas. Each batch renders 20,000 lists. Each process reports the median of five measured batches after two warm-ups.
 - The load run renders a welcome, a conditional and a comma-separated roster for each of 2,048 records with 0–20 members. Each process warms up for ten passes and measures 180 passes, or 1,105,920 renders. One rate covers the entire timed interval, including garbage collection.
 
 Divide Eta's median renders per second by the local median to get the relative time per render. A ratio below 2 means the local build sustained more than half of Eta's throughput. This comparison covers repeated synchronous rendering on these inputs. First use, tail latencies, asynchronous calls, custom handlers and nested templates are separate questions.
 
 On runtimes with Node's `process.getBuiltinModule("node:util").types.isProxy`, simple built-in rosters can read ordinary arrays directly. Runtimes without this API, including Node 18, retain normal array serialization. Use the same Node version for both engines.
+
+Direct reading covers strings, numbers, booleans and empty values. A list that contains an object, array or other complex value goes through `JSON.stringify` as in 2.1.0, so the object run shows a smaller gain than the string rosters. A list that defines an element with a getter before its first complex value keeps reading that getter once, so its remaining items go through a slower proxy path.

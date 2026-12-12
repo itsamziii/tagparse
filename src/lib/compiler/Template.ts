@@ -46,9 +46,10 @@ export class Template {
     }
 
     public render<Ctx = unknown>(options?: RenderOptions<Ctx>): string {
+        const compiled = this.compiled;
         const entry = (this as Prepared)[prepared];
-        const plan = entry?.compiled === this.compiled ? entry.plan : undefined;
-        return renderTemplate(this.compiled, options, plan);
+        const plan = entry?.compiled === compiled ? entry.plan : undefined;
+        return renderTemplate(compiled, options, plan);
     }
 
     public async renderAsync<Ctx = unknown>(
