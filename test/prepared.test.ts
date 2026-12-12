@@ -239,6 +239,24 @@ describe("prepared record rendering", () => {
         expect(tpl.render(options)).toBe(render(tpl.compiled, options));
         expect(tpl.render(options).length).toBeGreaterThan(0);
     });
+    it("matches 2.1.0 when separators overflow and a later element throws", () => {
+        const x = Array(10_000).fill("");
+        Object.defineProperty(x, 0, { get: () => "first" });
+        Object.defineProperty(x, 9_999, {
+            get() {
+                throw new Error("late");
+            },
+        });
+        const tpl = Template.compile(`{each:{x}|{it}|${"a".repeat(55_000)}}`);
+        expect(tpl.render({ tags, variables: { x } })).toBe("");
+    });
+    it("matches 2.1.0 when plain items overflow the string limit", () => {
+        const big = "x".repeat(2 ** 28);
+        const tpl = Template.compile("{each:{x}|{it}|,}");
+        expect(tpl.render({ tags, variables: { x: [big, big, "y"] } })).toBe(
+            "",
+        );
+    });
     it("reads each element once when separators overflow the string limit", () => {
         let reads = 0;
         const x = Array(10_000).fill("");

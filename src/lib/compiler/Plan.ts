@@ -140,7 +140,11 @@ function joinOrDefer(
         }
         return out + after;
     } catch (err) {
-        if (err instanceof RangeError && onlyDataProperties(list, i)) return;
+        if (
+            err instanceof RangeError &&
+            onlyDataProperties(list, Math.min(i, n - 1))
+        )
+            return;
         throw err;
     }
 }
