@@ -207,6 +207,14 @@ describe("prepared record rendering", () => {
         expect(tpl.render(options)).toBe("Jo OFF");
         expect(calls).toEqual(["hook", "user", "hook", "disabled"]);
     });
+    it("renders through wrappers and after the compiled tree is replaced", () => {
+        const tpl = Template.compile("Hi {a}");
+        const options = { variables: { a: "x" } };
+        expect(new Proxy(tpl, {}).render(options)).toBe("Hi x");
+        expect(Object.create(tpl).render(options)).toBe("Hi x");
+        Object.assign(tpl, { compiled: Template.compile("Bye {a}").compiled });
+        expect(tpl.render(options)).toBe("Bye x");
+    });
     it("reuses plain templates without retaining values between renders", () => {
         const tpl = Template.compile("{x}{x}-{y}!");
         let calls = 0;

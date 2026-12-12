@@ -1,6 +1,5 @@
 import {
     type ArgumentNode,
-    type CompiledTemplate,
     NodeKind as K,
     type TagNode,
     type TemplateNode,
@@ -32,7 +31,7 @@ const isProxy =
     runtime.process?.getBuiltinModule?.("node:util")?.types?.isProxy;
 
 type Action = (v: unknown) => string;
-type Plan = TaggedPlan | TextPlan;
+export type Plan = TaggedPlan | TextPlan;
 interface TextPlan {
     kind: "text";
     lead: string;
@@ -86,71 +85,75 @@ function remaining(
     return toItems(json).slice(start);
 }
 
+function joinDirect(
+    list: unknown[],
+    before: string,
+    between: string,
+    after: string,
+): string {
+    const n = list.length;
+    if (!n) return "";
+    let out = before;
+    for (let i = 0; i < n; i++) {
+        let item: unknown;
+        try {
+            item = list[i];
+        } catch {
+            return "";
+        }
+        if (i) out += between;
+        if (typeof item === "string") {
+            out += item;
+            continue;
+        }
+        if (item == null || typeof item === "symbol") continue;
+        if (typeof item === "boolean") {
+            out += String(item);
+            continue;
+        }
+        if (typeof item === "number") {
+            if (Number.isFinite(item)) out += String(item);
+            continue;
+        }
+        let tail: string[];
+        try {
+            tail = remaining(list, n, i, item);
+        } catch {
+            return "";
+        }
+        return out + tail.join(between) + after;
+    }
+    return out + after;
+}
+
 function listFormatter(before: string, after: string, sep: string): Action {
     const between = after + sep + before;
-    return (value) => {
-        if (
-            isProxy &&
-            !isProxy(value) &&
-            Array.isArray(value) &&
-            // Bound the work on huge sparse inputs. The usual serializer
-            // handles oversized lists and its own string length limits.
-            value.length <= 100_000 &&
-            Object.getPrototypeOf(value) === Array.prototype &&
-            !("toJSON" in value)
-        ) {
-            const n = value.length;
-            if (!n) return "";
-            let out = before;
-            for (let i = 0; i < n; i++) {
-                let item: unknown;
-                try {
-                    item = value[i];
-                } catch {
-                    return "";
-                }
-                if (i) out += between;
-                if (typeof item === "string") {
-                    out += item;
-                    continue;
-                }
-                if (item == null || typeof item === "symbol") continue;
-                if (typeof item === "boolean") {
-                    out += String(item);
-                    continue;
-                }
-                if (typeof item === "number") {
-                    if (Number.isFinite(item)) out += String(item);
-                    continue;
-                }
-                let tail: string[];
-                try {
-                    tail = remaining(value, n, i, item);
-                } catch {
-                    return "";
-                }
-                return out + tail.join(between) + after;
-            }
-            return out + after;
-        }
+    const serialized = (value: unknown) => {
         const items = toItems(stringify(value));
         return items.length ? before + items.join(between) + after : "";
     };
+    return (value) => {
+        if (
+            !isProxy ||
+            isProxy(value) ||
+            !Array.isArray(value) ||
+            // Bound the work on huge sparse inputs. The usual serializer
+            // handles oversized lists and its own string length limits.
+            value.length > 100_000 ||
+            Object.getPrototypeOf(value) !== Array.prototype ||
+            "toJSON" in value
+        )
+            return serialized(value);
+        try {
+            return joinDirect(value, before, between, after);
+        } catch (err) {
+            if (!(err instanceof RangeError)) throw err;
+            return serialized(value);
+        }
+    };
 }
 
-// Cache only syntax from Template.compile. No inputs, callbacks or outputs
-// survive a render. Arbitrary trees passed to render() use the interpreter.
-const plans = new WeakMap<CompiledTemplate, Plan>();
-export function prepare(template: CompiledTemplate) {
-    const plan = makePlan(template.nodes);
-    if (plan) plans.set(template, plan);
-}
-
-export function planFor(template: CompiledTemplate) {
-    return plans.get(template);
-}
-
-function makePlan(nodes: readonly TemplateNode[]): Plan | undefined {
+export function makePlan(nodes: readonly TemplateNode[]): Plan | undefined {
     if (nodes.every((node) => node.kind !== K.Tag)) {
         // Fold literal runs once instead of testing every node on every call.
         let lead = "";

@@ -16,7 +16,7 @@ import {
     type StructuralTagHandler,
     stringify,
 } from "./Handlers.js";
-import { planFor, type TaggedPlan } from "./Plan.js";
+import type { Plan, TaggedPlan } from "./Plan.js";
 
 export {
     type AnyTagHandler,
@@ -57,11 +57,18 @@ export function render<Ctx = unknown>(
     template: CompiledTemplate,
     options: RenderOptions<Ctx> = {},
 ): string {
+    return renderTemplate(template, options);
+}
+
+export function renderTemplate<Ctx>(
+    template: CompiledTemplate,
+    options: RenderOptions<Ctx> = {},
+    plan?: Plan,
+): string {
     const variables = options.variables;
     const simple =
         typeof variables !== "function" && !options.onMissingVariable;
     if (simple && variables) {
-        const plan = planFor(template);
         if (plan?.kind === "text") {
             let out = plan.lead;
             for (const field of plan.fields) {
