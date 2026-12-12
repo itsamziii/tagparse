@@ -118,6 +118,8 @@ The command builds the package and reports the median of seven samples after two
 
 These are in-memory measurements. They exclude network requests, database queries and Discord delivery. For a result that reflects your bot, try your own message sizes, tag handlers and input data.
 
+For a [reproducible comparison with Eta, Handlebars and Mustache](https://github.com/itsamziii/tagparse/tree/main/benchmarks), run the separate benchmark suite. It checks matching output and measures first use, repeated rendering and tail latency. A second test compares compilation, peak memory and garbage collection with tagparse 2.0.3.
+
 ## Project links
 
 If tagparse helps you build a bot, [star the repository](https://github.com/itsamziii/tagparse). When reporting a bug, include the template, sample variables and expected output.

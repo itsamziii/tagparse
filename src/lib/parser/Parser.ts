@@ -16,10 +16,28 @@ import { AggregateParseError, MaxDepthError } from "../errors/Errors.js";
 import { Lexer } from "../lexer/Lexer.js";
 
 const DEFAULT_MAX_DEPTH = 32;
-const EMPTY_SPAN: Span = {
-    start: { line: 1, column: 1, offset: 0 },
-    end: { line: 1, column: 1, offset: 0 },
-};
+
+// The lexer always emits EOF. Keep just the current token, even for
+// deeply nested tags, so consumed tokens can be collected during parsing.
+class TokenCursor {
+    private readonly iterator: Iterator<Token>;
+    public current: Token;
+
+    constructor(lexer: Lexer) {
+        this.iterator = lexer[Symbol.iterator]();
+        this.current = this.nextToken();
+    }
+
+    private nextToken(): Token {
+        const token = this.iterator.next();
+        if (token.done) throw new Error("Lexer ended without an EOF token");
+        return token.value;
+    }
+
+    advance(): void {
+        this.current = this.nextToken();
+    }
+}
 
 /**
  * Parse a template into an AST. Pure function — no shared state, safe to call
@@ -37,13 +55,11 @@ export function parse(input: string, options: ParserOptions = {}): ParseResult {
     const strict = options.strict ?? false;
     const maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
     const lexer = new Lexer(input, options);
-    const tokens = [...lexer];
+    const cursor = new TokenCursor(lexer);
 
     const diagnostics: ParseDiagnostic[] = [];
-    const cursor = { i: 0 };
 
     const nodes = parseNodes(
-        tokens,
         cursor,
         diagnostics,
         0,
@@ -64,8 +80,7 @@ export function parse(input: string, options: ParserOptions = {}): ParseResult {
 }
 
 function parseNodes(
-    tokens: readonly Token[],
-    cursor: { i: number },
+    cursor: TokenCursor,
     diagnostics: ParseDiagnostic[],
     depth: number,
     maxDepth: number,
@@ -73,18 +88,12 @@ function parseNodes(
     lexer: Lexer,
 ): TemplateNode[] {
     if (depth > maxDepth) {
-        const tok = tokens[cursor.i] ?? tokens.at(-1);
-        if (!tok) {
-            throw new MaxDepthError(maxDepth, EMPTY_SPAN);
-        }
-        throw new MaxDepthError(maxDepth, tok.span);
+        throw new MaxDepthError(maxDepth, cursor.current.span);
     }
-
     const out: TemplateNode[] = [];
 
-    while (cursor.i < tokens.length) {
-        const tok = tokens[cursor.i];
-        if (!tok) break;
+    while (true) {
+        const tok = cursor.current;
 
         if (tok.kind === TokenKind.EOF) break;
 
@@ -98,17 +107,13 @@ function parseNodes(
 
         if (tok.kind === TokenKind.TagStart) {
             const tagNode = parseTag(
-                tokens,
                 cursor,
                 diagnostics,
                 depth,
                 maxDepth,
                 lexer,
             );
-            // parseTag may return null to indicate "treat the start as text"
-            if (tagNode === null) {
-                pushText(out, tok.value, tok.span);
-            } else if (tagNode.kind === NodeKind.Text) {
+            if (tagNode.kind === NodeKind.Text) {
                 pushText(out, tagNode.value, tagNode.span);
             } else {
                 out.push(tagNode);
@@ -116,17 +121,9 @@ function parseNodes(
             continue;
         }
 
-        if (tok.kind === TokenKind.Text) {
-            pushText(out, tok.value, tok.span);
-            cursor.i++;
-            continue;
-        }
-
-        // Stray Colon, Pipe, or TagEnd outside a tag — emit as text.
-        // (Lexer only emits Colon/Pipe inside tags; TagEnd outside is impossible
-        // because the lexer tracks tag depth. Belt-and-braces.)
+        // Plain text and any remaining punctuation are literal here.
         pushText(out, tok.value, tok.span);
-        cursor.i++;
+        cursor.advance();
     }
 
     return out;
@@ -138,19 +135,16 @@ function parseNodes(
  *   - TagNode for {name:arg|arg}
  *   - VariableNode for {name}
  *   - TextNode if the tag is malformed and we recover by treating the run as text
- *   - null if caller should emit the TagStart as text (already consumed)
  */
 function parseTag(
-    tokens: readonly Token[],
-    cursor: { i: number },
+    cursor: TokenCursor,
     diagnostics: ParseDiagnostic[],
     depth: number,
     maxDepth: number,
     lexer: Lexer,
-): TagNode | VariableNode | TextNode | null {
-    const startTok = tokens[cursor.i];
-    if (!startTok) return null;
-    cursor.i++; // consume TagStart
+): TagNode | VariableNode | TextNode {
+    const startTok = cursor.current;
+    cursor.advance(); // consume TagStart
 
     // Collect the "name" portion: text tokens up until the first Colon or TagEnd.
     let name = "";
@@ -158,9 +152,8 @@ function parseTag(
     let sawColon = false;
     let sawEnd = false;
 
-    while (cursor.i < tokens.length) {
-        const t = tokens[cursor.i];
-        if (!t) break;
+    while (true) {
+        const t = cursor.current;
         if (t.kind === TokenKind.EOF) break;
         if (t.kind === TokenKind.TagEnd) {
             sawEnd = true;
@@ -179,23 +172,22 @@ function parseTag(
                 hint: "Did you mean ':' to start arguments?",
             });
             // Recover: treat the whole thing up to TagEnd or EOF as text.
-            return recoverTagAsText(startTok, tokens, cursor);
+            return recoverTagAsText(startTok, cursor);
         }
         if (t.kind === TokenKind.TagStart) {
-            // A tag started before the current one closed. Recover by emitting
-            // current as text and re-parsing the new tag.
+            // Nested tags are only valid in arguments.
             diagnostics.push({
                 severity: "error",
                 message: "Tag started inside a tag name",
                 span: t.span,
                 hint: "Tag names cannot contain another tag. Close the outer tag first.",
             });
-            return recoverTagAsText(startTok, tokens, cursor);
+            return recoverTagAsText(startTok, cursor);
         }
         // Text token — accumulate.
         name += t.value;
         nameEnd = t.span;
-        cursor.i++;
+        cursor.advance();
     }
 
     if (!sawColon && !sawEnd) {
@@ -216,15 +208,8 @@ function parseTag(
     }
 
     if (sawEnd) {
-        const endTok = tokens[cursor.i];
-        if (!endTok) {
-            return {
-                kind: NodeKind.Variable,
-                name,
-                span: { start: startTok.span.start, end: startTok.span.end },
-            };
-        }
-        cursor.i++; // consume TagEnd
+        const endTok = cursor.current;
+        cursor.advance(); // consume TagEnd
 
         if (name.length === 0) {
             // Empty {} — degrade to empty text with a warning.
@@ -249,11 +234,8 @@ function parseTag(
     }
 
     // sawColon: parse arguments.
-    const colonTok = tokens[cursor.i];
-    if (!colonTok) {
-        return recoverTagAsText(startTok, tokens, cursor);
-    }
-    cursor.i++; // consume colon
+    const colonTok = cursor.current;
+    cursor.advance(); // consume colon
 
     if (name.length === 0) {
         diagnostics.push({
@@ -261,20 +243,15 @@ function parseTag(
             message: "Tag must have a name before ':'",
             span: colonTok.span,
         });
-        return recoverTagAsText(startTok, tokens, cursor);
+        return recoverTagAsText(startTok, cursor);
     }
 
     const args: ArgumentNode[] = [];
-    let closed = false;
-    let endTokSpan: Span = colonTok.span;
 
     // Parse one argument at a time, each terminated by Pipe or TagEnd.
-    while (cursor.i < tokens.length) {
-        const argToken = tokens[cursor.i];
-        if (!argToken) break;
-        const argStart = argToken.span;
+    while (true) {
+        const argStart = cursor.current.span;
         const argNodes = parseNodes(
-            tokens,
             cursor,
             diagnostics,
             depth + 1,
@@ -283,8 +260,8 @@ function parseTag(
             lexer,
         );
 
-        const next = tokens[cursor.i];
-        if (!next || next.kind === TokenKind.EOF) {
+        const next = cursor.current;
+        if (next.kind === TokenKind.EOF) {
             diagnostics.push({
                 severity: "error",
                 message: "Unclosed tag",
@@ -317,51 +294,30 @@ function parseTag(
         });
 
         if (next.kind === TokenKind.TagEnd) {
-            cursor.i++; // consume TagEnd
-            closed = true;
-            endTokSpan = next.span;
-            break;
+            cursor.advance(); // consume TagEnd
+            return {
+                kind: NodeKind.Tag,
+                name,
+                args,
+                span: { start: startTok.span.start, end: next.span.end },
+            };
         }
-        if (next.kind === TokenKind.Pipe) {
-            cursor.i++; // consume Pipe and continue parsing next arg
-            continue;
-        }
-        // Shouldn't reach: parseNodes only stops on Pipe/TagEnd/EOF.
-        break;
+        // The only other terminator inside an argument is a pipe.
+        cursor.advance();
     }
-
-    if (!closed) {
-        diagnostics.push({
-            severity: "error",
-            message: "Unclosed tag",
-            span: startTok.span,
-        });
-    }
-
-    return {
-        kind: NodeKind.Tag,
-        name,
-        args,
-        span: { start: startTok.span.start, end: endTokSpan.end },
-    };
 }
 
-function recoverTagAsText(
-    startTok: Token,
-    tokens: readonly Token[],
-    cursor: { i: number },
-): TextNode {
+function recoverTagAsText(startTok: Token, cursor: TokenCursor): TextNode {
     // Walk forward until TagEnd or EOF, collecting raw text. We're in error recovery —
     // do the simplest thing: rebuild source from token values.
     let text = startTok.value;
     let endSpan: Span = startTok.span;
-    while (cursor.i < tokens.length) {
-        const t = tokens[cursor.i];
-        if (!t) break;
+    while (true) {
+        const t = cursor.current;
         if (t.kind === TokenKind.EOF) break;
         text += t.value;
         endSpan = t.span;
-        cursor.i++;
+        cursor.advance();
         if (t.kind === TokenKind.TagEnd) break;
     }
     return {

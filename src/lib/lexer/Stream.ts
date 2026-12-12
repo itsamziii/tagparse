@@ -1,36 +1,28 @@
 import type { Position } from "../../types.js";
 
-/**
- * Code-point-aware character stream with O(1) advancement.
- *
- * Stores code points in a Array number[] ,
- * indexed by a pointer rather than mutating the array. This fixes
- * the O(n²) behaviour of the v1 stream which used Array.shift().
- */
+/** Scan UTF-16 directly while reporting source positions in Unicode code points. */
 export class Stream {
-    private readonly codePoints: number[];
     private index = 0;
+    private units = 0;
     private line = 1;
     private column = 1;
+    private points?: number[];
 
-    public constructor(input: string) {
-        // Array.from with iterator splits surrogate pairs into single code points,
-        // so emoji and astral characters count as one column each.
-        this.codePoints = new Array<number>(input.length);
-        let written = 0;
-        for (const ch of input) {
-            const cp = ch.codePointAt(0);
-            if (cp === undefined) continue;
-            this.codePoints[written++] = cp;
-        }
-        // Trim if we over-allocated (string.length counts code units).
-        if (written !== this.codePoints.length) {
-            this.codePoints.length = written;
-        }
+    public constructor(private readonly input: string) {}
+
+    // Only public callers that need random access pay for an index.
+    private get codePoints(): number[] {
+        this.points ??= Array.from(this.input, (ch) => ch.codePointAt(0) ?? -1);
+        return this.points;
     }
 
     public get length(): number {
         return this.codePoints.length;
+    }
+
+    /** UTF-16 offset for slicing the original string, unlike position.offset. */
+    public get codeUnitOffset(): number {
+        return this.units;
     }
 
     public get position(): Position {
@@ -39,30 +31,27 @@ export class Stream {
 
     /** Look at the current code point without consuming. -1 at EOF. */
     public peek(offset = 0): number {
-        const i = this.index + offset;
-        const cp = this.codePoints[i];
-        return cp ?? -1;
+        if (offset !== 0) return this.codePoints[this.index + offset] ?? -1;
+        return this.input.codePointAt(this.units) ?? -1;
     }
 
-    /**
-     * Look ahead and check whether the next `chars` match exactly (by code point).
-     * Used for multi-character delimiter detection — replaces the v1 buffer-postfix dance.
-     */
+    /** Compare delimiters without splitting surrogate pairs. */
     public matches(chars: readonly number[]): boolean {
-        if (this.index + chars.length > this.codePoints.length) return false;
+        let at = this.units;
         for (let i = 0; i < chars.length; i++) {
-            if (this.codePoints[this.index + i] !== chars[i]) return false;
+            const cp = this.input.codePointAt(at);
+            if (cp === undefined || cp !== chars[i]) return false;
+            at += cp > 0xffff ? 2 : 1;
         }
         return true;
     }
 
-    /** Consume one code point and return it. Returns -1 at EOF. */
     public advance(): number {
-        if (this.index >= this.codePoints.length) return -1;
-        const cp = this.codePoints[this.index];
-        if (cp === undefined) return -1;
+        const cp = this.peek();
+        if (cp === -1) return -1;
+        this.units += cp > 0xffff ? 2 : 1;
         this.index++;
-        if (cp === 0x0a /* \n */) {
+        if (cp === 0x0a) {
             this.line++;
             this.column = 1;
         } else {
@@ -71,18 +60,15 @@ export class Stream {
         return cp;
     }
 
-    /** Consume `n` code points and return them as a string. */
     public advanceN(n: number): string {
-        let out = "";
+        const start = this.units;
         for (let i = 0; i < n; i++) {
-            const cp = this.advance();
-            if (cp === -1) break;
-            out += String.fromCodePoint(cp);
+            if (this.advance() === -1) break;
         }
-        return out;
+        return this.input.slice(start, this.units);
     }
 
     public eof(): boolean {
-        return this.index >= this.codePoints.length;
+        return this.units >= this.input.length;
     }
 }

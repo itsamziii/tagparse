@@ -1,0 +1,11 @@
+{
+    "name": "tagparse-benchmarks",
+    "private": true,
+    "type": "module",
+    "dependencies": {
+        "eta": "4.6.1",
+        "handlebars": "4.7.10",
+        "mustache": "4.2.0",
+        "tagparse-baseline": "npm:tagparse@2.0.3"
+    }
+}
