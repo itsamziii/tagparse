@@ -37,7 +37,7 @@
         "test": "vitest run",
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage",
-        "bench": "node --import tsx test/bench.ts",
+        "bench": "pnpm run build && node test/bench.mjs",
         "lint": "biome lint .",
         "format": "biome format --write .",
         "check": "biome check --write .",
