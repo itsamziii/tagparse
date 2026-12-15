@@ -18,7 +18,7 @@ jobs:
                   node-version: 24
             - run: npm ci --prefix docs
             - run: npm run build --prefix docs
-            - uses: actions/upload-artifact@v4
+            - uses: actions/upload-artifact@v7
               if: github.ref == 'refs/heads/main'
               with:
                   name: site
@@ -37,7 +37,7 @@ jobs:
               with:
                   ref: gh-pages
                   path: pages
-            - uses: actions/download-artifact@v4
+            - uses: actions/download-artifact@v8
               with:
                   name: site
                   path: site
