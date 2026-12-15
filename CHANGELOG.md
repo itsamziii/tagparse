@@ -1,5 +1,11 @@
 # tagparse
 
+## 2.1.1
+
+### Patch Changes
+
+- 2dbb8fe: Speed up repeated synchronous rendering of plain variables, conditionals and simple lists. Compiled templates reuse their rendering steps, and simple rosters avoid creating a local scope for each item. On supported Node versions, ordinary arrays of strings can also skip JSON conversion.
+
 ## 2.1.0
 
 ### Minor Changes
