@@ -6,6 +6,7 @@
         "eta": "4.6.1",
         "handlebars": "4.7.10",
         "mustache": "4.2.0",
-        "tagparse-baseline": "npm:tagparse@2.0.3"
+        "tagparse-baseline": "npm:tagparse@2.0.3",
+        "tagparse-previous": "npm:tagparse@2.1.0"
     }
 }

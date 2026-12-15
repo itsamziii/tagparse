@@ -6,8 +6,14 @@ import type {
 } from "../../types.js";
 import { parse } from "../parser/Parser.js";
 import { collectTagNames, collectVariableNames } from "../visitor/Visitor.js";
-import { type RenderOptions, render } from "./Render.js";
+import { makePlan, type Plan } from "./Plan.js";
+import { type RenderOptions, renderTemplate } from "./Render.js";
 import { type RenderAsyncOptions, renderAsync } from "./RenderAsync.js";
+
+const prepared = Symbol("prepared");
+interface Prepared {
+    [prepared]?: { compiled: CompiledTemplate; plan: Plan | undefined };
+}
 
 /**
  * The friendly facade most users will reach for.
@@ -27,6 +33,10 @@ export class Template {
         diagnostics: readonly ParseDiagnostic[],
     ) {
         this.compiled = compiled;
+        (this as Prepared)[prepared] = {
+            compiled,
+            plan: makePlan(compiled.nodes),
+        };
         this.diagnostics = diagnostics;
     }
 
@@ -36,7 +46,10 @@ export class Template {
     }
 
     public render<Ctx = unknown>(options?: RenderOptions<Ctx>): string {
-        return render(this.compiled, options);
+        const compiled = this.compiled;
+        const entry = (this as Prepared)[prepared];
+        const plan = entry?.compiled === compiled ? entry.plan : undefined;
+        return renderTemplate(compiled, options, plan);
     }
 
     public async renderAsync<Ctx = unknown>(

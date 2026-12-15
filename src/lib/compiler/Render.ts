@@ -7,50 +7,26 @@ import type {
     TemplateNode,
     VariableResolver,
 } from "../../types.js";
-import { type Awaitable, NodeKind } from "../../types.js";
+import { NodeKind } from "../../types.js";
 import { RenderError } from "../errors/Errors.js";
+import { renderBuiltin } from "../tags/builtins.js";
+import {
+    type AnyTagHandler,
+    isStructural,
+    type StructuralTagHandler,
+    stringify,
+} from "./Handlers.js";
+import type { Plan, TaggedPlan } from "./Plan.js";
+
+export {
+    type AnyTagHandler,
+    defineStructuralTag,
+    isStructural,
+    type StructuralTagHandler,
+    stringify,
+} from "./Handlers.js";
 
 export const MAX_RENDER_DEPTH = 64;
-
-/**
- * Structural tag handler — receives the raw argument AST nodes plus a
- * `render` callback to evaluate any subset on demand. Use for {if}, {each},
- * {switch} and other tags where some args should not always be rendered.
- *
- * Return value may be a promise, in which case the async renderer awaits it.
- * The sync renderer rejects promise returns with a clear error.
- */
-export interface StructuralTagHandler<Ctx = unknown> {
-    readonly structural: true;
-    handle(
-        args: readonly ArgumentNode[],
-        ctx: RenderContext<Ctx>,
-        render: (
-            arg: ArgumentNode,
-            withLocals?: Record<string, unknown>,
-        ) => Awaitable<string>,
-    ): Awaitable<string | number | boolean | null | undefined>;
-}
-
-export type AnyTagHandler<Ctx = unknown> =
-    | TagHandler<Ctx>
-    | StructuralTagHandler<Ctx>;
-
-export function isStructural<Ctx>(
-    h: AnyTagHandler<Ctx>,
-): h is StructuralTagHandler<Ctx> {
-    return (
-        typeof h === "object" &&
-        h !== null &&
-        (h as StructuralTagHandler<Ctx>).structural === true
-    );
-}
-
-export function defineStructuralTag<Ctx = unknown>(
-    handle: StructuralTagHandler<Ctx>["handle"],
-): StructuralTagHandler<Ctx> {
-    return { structural: true, handle };
-}
 
 export interface RenderOptions<Ctx = unknown> {
     readonly data?: Ctx;
@@ -81,14 +57,32 @@ export function render<Ctx = unknown>(
     template: CompiledTemplate,
     options: RenderOptions<Ctx> = {},
 ): string {
+    return renderTemplate(template, options);
+}
+
+export function renderTemplate<Ctx>(
+    template: CompiledTemplate,
+    options: RenderOptions<Ctx> = {},
+    plan?: Plan,
+): string {
     const variables = options.variables;
+    const simple =
+        typeof variables !== "function" && !options.onMissingVariable;
+    if (simple && variables) {
+        if (plan?.kind === "text") {
+            let out = plan.lead;
+            for (const field of plan.fields) {
+                const v = recordValue(variables, field.key);
+                out += typeof v === "string" ? v : stringify(v);
+                out += field.after;
+            }
+            return out;
+        }
+        if (plan) return renderPlannedTag(plan, variables, options);
+    }
     // Plain interpolation needs no handler context, locals map or resolver
     // closure. Check the shape before evaluating any lazy values.
-    if (
-        typeof variables !== "function" &&
-        !options.onMissingVariable &&
-        template.nodes.every((node) => node.kind !== NodeKind.Tag)
-    ) {
+    if (simple && template.nodes.every((node) => node.kind !== NodeKind.Tag)) {
         let text = "";
         for (const node of template.nodes) {
             if (node.kind === NodeKind.Text) text += node.value;
@@ -108,6 +102,89 @@ export function render<Ctx = unknown>(
     };
 
     return renderNodes(template.nodes, ctx, resolver, tags, options);
+}
+
+// Preserve lookup order even when a prefix getter changes the tag registry.
+// A custom handler resumes at the tag, without replaying earlier variables.
+function renderPlannedTag<Ctx>(
+    plan: TaggedPlan,
+    variables: Record<string, unknown>,
+    options: RenderOptions<Ctx>,
+): string {
+    const data = options.data ?? ({} as Ctx);
+    const tags = options.tags ?? {};
+    let prefix = plan.before;
+    if (plan.name !== undefined) {
+        const v = recordValue(variables, plan.name);
+        if (v != null) prefix += typeof v === "string" ? v : stringify(v);
+        else
+            prefix +=
+                options.onMissingVariable?.(plan.name, {
+                    data,
+                    depth: 0,
+                    locals: new Map(),
+                }) ?? "";
+    }
+    prefix += plan.middle;
+    const node = plan.tag;
+    const handler = tags[node.name];
+    if (handler && structural(node, handler)) {
+        try {
+            const handle = handler.handle;
+            if (handle === plan.handle) {
+                const v = recordValue(variables, plan.variable);
+                const value =
+                    v ??
+                    options.onMissingVariable?.(plan.variable, {
+                        data,
+                        depth: 1,
+                        locals: new Map(),
+                    });
+                return prefix + plan.apply(value) + plan.after;
+            }
+            const ctx = { data, depth: 0, locals: new Map() };
+            return (
+                prefix +
+                renderStructural(
+                    node,
+                    handler,
+                    handle,
+                    ctx,
+                    normalizeResolver(variables),
+                    tags,
+                    options,
+                ) +
+                plan.after
+            );
+        } catch (err) {
+            throw tagError(node, err);
+        }
+    }
+    const ctx = { data, locals: new Map(), depth: 0 };
+    return (
+        prefix +
+        renderOrdinary(
+            node,
+            handler,
+            ctx,
+            normalizeResolver(variables),
+            tags,
+            options,
+        ) +
+        plan.after
+    );
+}
+
+// The marker itself can be an accessor. Wrap its error just like a handler error.
+function structural<Ctx>(
+    node: TagNode,
+    handler: AnyTagHandler<Ctx>,
+): handler is StructuralTagHandler<Ctx> {
+    try {
+        return isStructural(handler);
+    } catch (err) {
+        throw tagError(node, err);
+    }
 }
 
 function renderNodes<Ctx>(
@@ -149,19 +226,72 @@ function renderNode<Ctx>(
             return fallback ?? "";
         }
         case NodeKind.Tag: {
-            return renderTag(node, ctx, resolver, tags, options);
+            const handler = tags[node.name];
+            if (!handler || !structural(node, handler))
+                return renderOrdinary(
+                    node,
+                    handler,
+                    ctx,
+                    resolver,
+                    tags,
+                    options,
+                );
+            try {
+                return renderStructural(
+                    node,
+                    handler,
+                    handler.handle,
+                    ctx,
+                    resolver,
+                    tags,
+                    options,
+                );
+            } catch (err) {
+                throw tagError(node, err);
+            }
         }
     }
 }
 
-function renderTag<Ctx>(
+function renderStructural<Ctx>(
     node: TagNode,
+    handler: StructuralTagHandler<Ctx>,
+    handle: StructuralTagHandler<Ctx>["handle"],
     ctx: RenderContext<Ctx>,
     resolver: VariableResolver<Ctx> | undefined,
     tags: Readonly<Record<string, AnyTagHandler<Ctx>>>,
     options: RenderOptions<Ctx>,
 ): string {
-    const handler = tags[node.name];
+    const args = node.args;
+    const renderArgFn = (
+        arg: ArgumentNode,
+        locals?: Record<string, unknown>,
+    ): string => {
+        if (!locals) return renderArg(arg, ctx, resolver, tags, options);
+        return renderNodes(
+            arg.nodes,
+            withLocals(ctx, locals),
+            resolver,
+            tags,
+            options,
+        );
+    };
+    if (ctx.depth < MAX_RENDER_DEPTH) {
+        const value = renderBuiltin(handle, args, renderArgFn);
+        if (value !== undefined) return value;
+    }
+    const result = Reflect.apply(handle, handler, [args, ctx, renderArgFn]);
+    return tagResult(node, result);
+}
+
+function renderOrdinary<Ctx>(
+    node: TagNode,
+    handler: TagHandler<Ctx> | undefined,
+    ctx: RenderContext<Ctx>,
+    resolver: VariableResolver<Ctx> | undefined,
+    tags: Readonly<Record<string, AnyTagHandler<Ctx>>>,
+    options: RenderOptions<Ctx>,
+): string {
     if (!handler) {
         const evaledArgs = node.args.map((a) =>
             renderArg(a, ctx, resolver, tags, options),
@@ -171,55 +301,39 @@ function renderTag<Ctx>(
     }
 
     try {
-        if (isStructural(handler)) {
-            const renderArgFn = (
-                arg: ArgumentNode,
-                locals?: Record<string, unknown>,
-            ): string => {
-                const argCtx = locals
-                    ? withLocals(ctx, locals)
-                    : { ...ctx, depth: ctx.depth + 1 };
-                return renderNodes(arg.nodes, argCtx, resolver, tags, options);
-            };
-            const result = handler.handle(node.args, ctx, renderArgFn);
-            if (
-                result &&
-                typeof (result as unknown as Promise<unknown>).then ===
-                    "function"
-            ) {
-                throw new RenderError(
-                    `Tag '${node.name}' returned a Promise; use renderAsync() for async tags.`,
-                    { tagName: node.name, span: node.span },
-                );
-            }
-            return stringify(result);
-        }
-
         const eagerArgs = node.args.map((a) =>
             renderArg(a, ctx, resolver, tags, options),
         );
         const result = handler(eagerArgs, ctx);
-        if (
-            result &&
-            typeof (result as unknown as Promise<unknown>).then === "function"
-        ) {
-            throw new RenderError(
-                `Tag '${node.name}' returned a Promise; use renderAsync() for async tags.`,
-                { tagName: node.name, span: node.span },
-            );
-        }
-        return stringify(result);
+        return tagResult(node, result);
     } catch (err) {
-        if (err instanceof RenderError) throw err;
+        throw tagError(node, err);
+    }
+}
+
+function tagResult(node: TagNode, result: unknown) {
+    if (
+        result &&
+        typeof (result as unknown as Promise<unknown>).then === "function"
+    ) {
         throw new RenderError(
-            `Tag '${node.name}' threw during render: ${(err as Error).message}`,
-            {
-                tagName: node.name,
-                span: node.span,
-                cause: err,
-            },
+            `Tag '${node.name}' returned a Promise; use renderAsync() for async tags.`,
+            { tagName: node.name, span: node.span },
         );
     }
+    return stringify(result);
+}
+
+function tagError(node: TagNode, err: unknown) {
+    if (err instanceof RenderError) return err;
+    return new RenderError(
+        `Tag '${node.name}' threw during render: ${(err as Error).message}`,
+        {
+            tagName: node.name,
+            span: node.span,
+            cause: err,
+        },
+    );
 }
 
 function renderArg<Ctx>(
@@ -229,6 +343,12 @@ function renderArg<Ctx>(
     tags: Readonly<Record<string, AnyTagHandler<Ctx>>>,
     options: RenderOptions<Ctx>,
 ): string {
+    if (
+        ctx.depth < MAX_RENDER_DEPTH &&
+        arg.nodes.length === 1 &&
+        arg.nodes[0]?.kind === NodeKind.Text
+    )
+        return arg.nodes[0].value;
     return renderNodes(
         arg.nodes,
         { ...ctx, depth: ctx.depth + 1 },
@@ -269,40 +389,6 @@ function recordValue(
         return value() as ReturnType<VariableResolver>;
     } catch {
         return undefined;
-    }
-}
-
-/**
- * Convert a tag/variable result into a string for splicing into output.
- *
- * Rules:
- *   - null/undefined → ""
- *   - string → as-is
- *   - number/boolean/bigint → String(v)
- *   - Date → ISO string
- *   - plain object/array → JSON.stringify, with a circular-safe fallback to ""
- *   - everything else (functions, symbols) → ""
- *
- * The previous behaviour of String(v) for objects produced "[object Object]",
- * which is almost never what users want in a rendered chat message.
- */
-export function stringify(v: unknown): string {
-    if (v === null || v === undefined) return "";
-    const t = typeof v;
-    if (t === "string") return v as string;
-    if (t === "number" || t === "boolean") return String(v);
-    if (t === "bigint") return (v as bigint).toString();
-    if (t === "function" || t === "symbol") return "";
-    if (t !== "object") return "";
-
-    if (v instanceof Date) return v.toISOString();
-
-    try {
-        const out = JSON.stringify(v);
-        return out ?? "";
-    } catch {
-        // Circular references or non-serializable contents.
-        return "";
     }
 }
 

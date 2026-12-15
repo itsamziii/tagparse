@@ -1,16 +1,22 @@
-import type { Awaitable, TagHandler } from "../../types.js";
+import {
+    type ArgumentNode,
+    type Awaitable,
+    NodeKind,
+    type TagHandler,
+} from "../../types.js";
 import {
     defineStructuralTag,
     type StructuralTagHandler,
     stringify,
-} from "../compiler/Render.js";
+} from "../compiler/Handlers.js";
 
 /**
  * Truthiness rules for tag arguments.
  * Empty string, "0", "false", "null", "undefined", "no" are falsy. Anything else is truthy.
  */
 export function isTruthy(value: string): boolean {
-    if (value.length === 0) return false;
+    if (value === "true") return true;
+    if (value.length === 0 || value === "false") return false;
     const lower = value.trim().toLowerCase();
     return (
         lower !== "0" &&
@@ -45,7 +51,7 @@ function maybeAwait<T>(
  * comma-separated string. Comma items are trimmed; JSON string items are used
  * verbatim.
  */
-function toItems(list: string): string[] {
+export function toItems(list: string): string[] {
     const trimmed = list.trim();
     if (
         trimmed.length >= 2 &&
@@ -54,7 +60,14 @@ function toItems(list: string): string[] {
     ) {
         try {
             const parsed: unknown = JSON.parse(trimmed);
-            if (Array.isArray(parsed)) return parsed.map((v) => stringify(v));
+            if (Array.isArray(parsed)) {
+                // JSON.parse created a fresh array, safe to normalize in place.
+                for (let i = 0; i < parsed.length; i++) {
+                    if (typeof parsed[i] !== "string")
+                        parsed[i] = stringify(parsed[i]);
+                }
+                return parsed;
+            }
         } catch {
             // Not a JSON array — fall through to comma split.
         }
@@ -154,6 +167,61 @@ export const eachTag: StructuralTagHandler = defineStructuralTag(
         }) as string;
     },
 );
+
+// Only literal text around one {it} can be joined without per-item locals.
+// Both the compiler and the interpreter must accept the same body shapes.
+export function itemWrapper(body: ArgumentNode) {
+    const nodes = body.nodes;
+    const start = nodes[0];
+    const prefix = start?.kind === NodeKind.Text ? start.value : "";
+    const index = start?.kind === NodeKind.Text ? 1 : 0;
+    const item = nodes[index];
+    const suffix = nodes[index + 1];
+    if (
+        item?.kind !== NodeKind.Variable ||
+        item.name !== "it" ||
+        (suffix && suffix.kind !== NodeKind.Text) ||
+        nodes.length > index + 2
+    )
+        return;
+    return { before: prefix, after: suffix?.value ?? "" };
+}
+
+// Capture the original implementations so replacing a built-in's handle
+// also replaces its behavior in the synchronous renderer.
+const handleEach = eachTag.handle;
+const handleIf = ifTag.handle;
+const handleUnless = unlessTag.handle;
+
+// Only the synchronous renderer can skip the promise and locals machinery.
+// Reject unsupported shapes before evaluating any argument. A getter or
+// resolver must never be called again by the fallback handler.
+export function renderBuiltin(
+    handle: StructuralTagHandler["handle"],
+    args: readonly ArgumentNode[],
+    render: (arg: ArgumentNode) => string,
+): string | undefined {
+    if (handle !== handleEach && handle !== handleIf && handle !== handleUnless)
+        return;
+    const first = args[0];
+    const body = args[1];
+    if (!first || !body || args.length > 3) return;
+    if (handle !== handleEach) {
+        const branch =
+            isTruthy(render(first)) === (handle === handleIf) ? body : args[2];
+        return branch ? render(branch) : "";
+    }
+    // A single {it} with optional literal wrappers needs no per-item context.
+    const separator = args[2];
+    const wrapper = itemWrapper(body);
+    if (!wrapper) return;
+    const { before: prefix, after: end } = wrapper;
+    const items = toItems(render(first));
+    if (!items.length) return "";
+    const sep = separator ? render(separator) : "";
+    if (items.length === 1) return prefix + items[0] + end;
+    return prefix + items.join(end + sep + prefix) + end;
+}
 
 /**
  * {eq:a|b} — "true" if equal, "" otherwise (so it composes with {if}).
