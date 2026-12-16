@@ -269,9 +269,7 @@ describe("render limits", () => {
                 tpl.renderAsync({ maxIterations: bad as number }),
             ).rejects.toThrow(RangeError);
         }
-        expect(tpl.render({ maxOutputLength: 2, maxIterations: 0 })).toBe(
-            "hi",
-        );
+        expect(tpl.render({ maxOutputLength: 2, maxIterations: 0 })).toBe("hi");
     });
 
     it("leaves realistic Discord templates alone", async () => {
