@@ -49,3 +49,12 @@ jobs:
                   create-github-releases: true
               env:
                   NPM_CONFIG_PROVENANCE: true
+
+            # Retitle the new GitHub release "vX.Y.Z: Name" when
+            # .github/release-names.txt names that version. See RELEASING.md.
+            - name: Name the GitHub release
+              if: steps.changesets.outputs.published == 'true'
+              run: node .github/scripts/release-name.mjs apply
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  PUBLISHED_PACKAGES: ${{ steps.changesets.outputs.publishedPackages }}
