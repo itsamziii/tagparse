@@ -21,6 +21,8 @@ const block =
 const options = {
     variables: { user: "Alice", balance: "100", premium: "true" },
     tags: builtinTags,
+    // The largest inputs render past the default output cap.
+    maxOutputLength: Number.POSITIVE_INFINITY,
 };
 
 console.log("\nInput bytes   Compile (ms)   Render (ms)");

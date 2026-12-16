@@ -62,6 +62,30 @@ export class RenderError extends TagParseError {
     }
 }
 
+/**
+ * Thrown when a render goes over `maxOutputLength` or `maxIterations`.
+ * `limit` names the option that was exceeded and `max` is its value.
+ */
+export class RenderLimitError extends RenderError {
+    public readonly limit: "maxOutputLength" | "maxIterations";
+    public readonly max: number;
+
+    public constructor(
+        limit: "maxOutputLength" | "maxIterations",
+        max: number,
+        options?: { tagName?: string; span?: Span },
+    ) {
+        const what =
+            limit === "maxOutputLength"
+                ? `Rendered output exceeded maxOutputLength (${max} characters)`
+                : `Loop items exceeded maxIterations (${max})`;
+        super(what, options);
+        this.name = "RenderLimitError";
+        this.limit = limit;
+        this.max = max;
+    }
+}
+
 export class MaxDepthError extends TagParseError {
     public constructor(depth: number, span?: Span) {
         super(

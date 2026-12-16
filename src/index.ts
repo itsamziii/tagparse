@@ -1,4 +1,9 @@
 export {
+    DEFAULT_MAX_ITERATIONS,
+    DEFAULT_MAX_OUTPUT_LENGTH,
+    type RenderLimits,
+} from "./lib/compiler/Limits.js";
+export {
     type AnyTagHandler,
     defineStructuralTag,
     isStructural,
@@ -19,6 +24,7 @@ export {
     AggregateParseError,
     MaxDepthError,
     RenderError,
+    RenderLimitError,
     StrictModeError,
     TagParseError,
 } from "./lib/errors/Errors.js";

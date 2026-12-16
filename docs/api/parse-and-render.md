@@ -26,3 +26,27 @@ const sameText = await renderAsync(template, options);
 - `variables` accepts a record or resolver function. `data` supplies the handler context through `ctx.data`.
 - `tags` maps names to handlers. Import [built-ins](./built-in-tags) to opt in.
 - `onMissingVariable(name, ctx)` and `onMissingTag(name, args, ctx)` can return fallback strings. Missing references default to empty output.
+- `maxOutputLength` caps the rendered output and every string produced on the way, such as a tag argument or a loop body. It defaults to 100,000 characters.
+- `maxIterations` caps the total number of `{each}` items in one render, nested loops included. It defaults to 10,000.
+
+## Render limits
+
+A template that loops inside a loop multiplies its output. Ten items nested seven deep is 10 million lines from a template under 200 characters. The render limits stop that early with a `RenderLimitError`, so a template written by a server admin cannot freeze your bot.
+
+```ts
+import { RenderLimitError, Template, builtinTags } from "tagparse";
+
+const tpl = Template.compile(userTemplate);
+try {
+    const text = tpl.render({ variables, tags: builtinTags });
+} catch (err) {
+    if (err instanceof RenderLimitError) {
+        // err.limit is "maxOutputLength" or "maxIterations", err.max its value.
+        // err.tagName and err.span point at the innermost tag that hit it.
+    }
+}
+```
+
+The defaults sit well above Discord's 2,000 character message and 6,000 character embed limits. Lower them to match where the text goes, for example `maxOutputLength: 2000` for message content. Pass `Infinity` to turn a limit off. `RenderLimitError` extends `RenderError`, so existing `RenderError` handling still catches it.
+
+Custom tag results count toward `maxOutputLength`. A custom tag that loops is not counted against `maxIterations`, so keep its own work bounded.

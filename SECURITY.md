@@ -32,12 +32,13 @@ stay anonymous.
 
 tagparse makes a deliberate trust split:
 
-- **Template source is trusted.** The developer chooses what string gets
-  `compile()`d. Compiling attacker-controlled template _source_ is outside the
-  default threat model — there is no cap on output size, so a hostile template
-  using nested `{each}` can expand output until it exhausts memory. If you must
-  compile untrusted templates, validate them first (see `walk` / `variableNames`
-  / `tagNames`) and bound `maxDepth`.
+- **Template source is semi-trusted.** Bots often let server admins write
+  templates. Rendering caps output at `maxOutputLength` (100,000 characters by
+  default) and loop items at `maxIterations` (10,000 by default), so nested
+  `{each}` or repeated `{replace}` cannot expand output until it exhausts memory.
+  Keep both limits on when you render templates you did not write, and lower
+  them to match where the text goes. Custom tag handlers run your code, so keep
+  their own work bounded. Parsing is bounded by `maxDepth`.
 - **Variable values and tag arguments are untrusted.** These are the user data
   that flows through a trusted template. The renderer never re-parses them, never
   evaluates code, and blocks prototype-pollution paths (`__proto__`,

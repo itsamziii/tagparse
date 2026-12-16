@@ -16,6 +16,15 @@ import {
     type StructuralTagHandler,
     stringify,
 } from "./Handlers.js";
+import {
+    type Budget,
+    budgetContext,
+    budgetOf,
+    checkLength,
+    createBudget,
+    locateLimitError,
+    type RenderLimits,
+} from "./Limits.js";
 import type { Plan, TaggedPlan } from "./Plan.js";
 
 export {
@@ -28,7 +37,7 @@ export {
 
 export const MAX_RENDER_DEPTH = 64;
 
-export interface RenderOptions<Ctx = unknown> {
+export interface RenderOptions<Ctx = unknown> extends RenderLimits {
     readonly data?: Ctx;
     readonly variables?: VariableResolver<Ctx> | Record<string, unknown>;
     readonly tags?: Readonly<Record<string, AnyTagHandler<Ctx>>>;
@@ -65,6 +74,7 @@ export function renderTemplate<Ctx>(
     options: RenderOptions<Ctx> = {},
     plan?: Plan,
 ): string {
+    const budget = createBudget(options);
     const variables = options.variables;
     const simple =
         typeof variables !== "function" && !options.onMissingVariable;
@@ -76,9 +86,10 @@ export function renderTemplate<Ctx>(
                 out += typeof v === "string" ? v : stringify(v);
                 out += field.after;
             }
+            checkLength(budget, out.length);
             return out;
         }
-        if (plan) return renderPlannedTag(plan, variables, options);
+        if (plan) return renderPlannedTag(plan, variables, options, budget);
     }
     // Plain interpolation needs no handler context, locals map or resolver
     // closure. Check the shape before evaluating any lazy values.
@@ -88,6 +99,7 @@ export function renderTemplate<Ctx>(
             if (node.kind === NodeKind.Text) text += node.value;
             else if (node.kind === NodeKind.Variable && variables)
                 text += stringify(recordValue(variables, node.name));
+            checkLength(budget, text.length);
         }
         return text;
     }
@@ -95,11 +107,7 @@ export function renderTemplate<Ctx>(
     const resolver = normalizeResolver(variables);
     const tags = options.tags ?? {};
 
-    const ctx: RenderContext<Ctx> = {
-        data,
-        locals: new Map(),
-        depth: 0,
-    };
+    const ctx = budgetContext(data, 0, budget);
 
     return renderNodes(template.nodes, ctx, resolver, tags, options);
 }
@@ -110,6 +118,7 @@ function renderPlannedTag<Ctx>(
     plan: TaggedPlan,
     variables: Record<string, unknown>,
     options: RenderOptions<Ctx>,
+    budget: Budget,
 ): string {
     const data = options.data ?? ({} as Ctx);
     const tags = options.tags ?? {};
@@ -119,60 +128,60 @@ function renderPlannedTag<Ctx>(
         if (v != null) prefix += typeof v === "string" ? v : stringify(v);
         else
             prefix +=
-                options.onMissingVariable?.(plan.name, {
-                    data,
-                    depth: 0,
-                    locals: new Map(),
-                }) ?? "";
+                options.onMissingVariable?.(
+                    plan.name,
+                    budgetContext(data, 0, budget),
+                ) ?? "";
     }
     prefix += plan.middle;
+    checkLength(budget, prefix.length);
     const node = plan.tag;
     const handler = tags[node.name];
+    let out: string;
     if (handler && structural(node, handler)) {
         try {
             const handle = handler.handle;
             if (handle === plan.handle) {
-                const v = recordValue(variables, plan.variable);
                 const value =
-                    v ??
-                    options.onMissingVariable?.(plan.variable, {
-                        data,
-                        depth: 1,
-                        locals: new Map(),
-                    });
-                return prefix + plan.apply(value) + plan.after;
+                    recordValue(variables, plan.variable) ??
+                    options.onMissingVariable?.(
+                        plan.variable,
+                        budgetContext(data, 1, budget),
+                    );
+                out = prefix + plan.apply(value, budget) + plan.after;
+            } else {
+                out =
+                    prefix +
+                    renderStructural(
+                        node,
+                        handler,
+                        handle,
+                        budgetContext(data, 0, budget),
+                        normalizeResolver(variables),
+                        tags,
+                        options,
+                    ) +
+                    plan.after;
             }
-            const ctx = { data, depth: 0, locals: new Map() };
-            return (
-                prefix +
-                renderStructural(
-                    node,
-                    handler,
-                    handle,
-                    ctx,
-                    normalizeResolver(variables),
-                    tags,
-                    options,
-                ) +
-                plan.after
-            );
+            checkLength(budget, out.length);
         } catch (err) {
             throw tagError(node, err);
         }
+        return out;
     }
-    const ctx = { data, locals: new Map(), depth: 0 };
-    return (
+    out =
         prefix +
         renderOrdinary(
             node,
             handler,
-            ctx,
+            budgetContext(data, 0, budget),
             normalizeResolver(variables),
             tags,
             options,
         ) +
-        plan.after
-    );
+        plan.after;
+    checkLength(budget, out.length);
+    return out;
 }
 
 // The marker itself can be an accessor. Wrap its error just like a handler error.
@@ -198,9 +207,11 @@ function renderNodes<Ctx>(
         throw new RenderError(`Render depth exceeded ${MAX_RENDER_DEPTH}`);
     }
 
+    const budget = budgetOf(ctx);
     let out = "";
     for (const node of nodes) {
         out += renderNode(node, ctx, resolver, tags, options);
+        checkLength(budget, out.length);
     }
     return out;
 }
@@ -277,11 +288,11 @@ function renderStructural<Ctx>(
         );
     };
     if (ctx.depth < MAX_RENDER_DEPTH) {
-        const value = renderBuiltin(handle, args, renderArgFn);
+        const value = renderBuiltin(handle, args, renderArgFn, budgetOf(ctx));
         if (value !== undefined) return value;
     }
     const result = Reflect.apply(handle, handler, [args, ctx, renderArgFn]);
-    return tagResult(node, result);
+    return tagResult(node, result, ctx);
 }
 
 function renderOrdinary<Ctx>(
@@ -305,13 +316,17 @@ function renderOrdinary<Ctx>(
             renderArg(a, ctx, resolver, tags, options),
         );
         const result = handler(eagerArgs, ctx);
-        return tagResult(node, result);
+        return tagResult(node, result, ctx);
     } catch (err) {
         throw tagError(node, err);
     }
 }
 
-function tagResult(node: TagNode, result: unknown) {
+function tagResult(
+    node: TagNode,
+    result: unknown,
+    ctx: RenderContext<unknown>,
+) {
     if (
         result &&
         typeof (result as unknown as Promise<unknown>).then === "function"
@@ -321,11 +336,14 @@ function tagResult(node: TagNode, result: unknown) {
             { tagName: node.name, span: node.span },
         );
     }
-    return stringify(result);
+    const text = stringify(result);
+    checkLength(budgetOf(ctx), text.length);
+    return text;
 }
 
 function tagError(node: TagNode, err: unknown) {
-    if (err instanceof RenderError) return err;
+    if (err instanceof RenderError)
+        return locateLimitError(err, node.name, node.span);
     return new RenderError(
         `Tag '${node.name}' threw during render: ${(err as Error).message}`,
         {
