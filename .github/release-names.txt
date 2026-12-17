@@ -1,0 +1,8 @@
+# Release names for GitHub releases.
+#
+# One line per version: "<version>: <name>". After that version is published,
+# the Publish workflow sets its GitHub release title to "v<version>: <name>".
+# A version with no line here keeps the plain "v<version>" title.
+#
+# Example:
+# 2.2.0: Know Your Limits
