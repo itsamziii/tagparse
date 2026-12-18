@@ -43,6 +43,10 @@ jobs:
             - name: Run CI script
               run: pnpm run ci
 
+            - name: Check release names
+              if: matrix.node == 24
+              run: node .github/scripts/release-name.mjs check
+
             # tsdown (the build tool) requires Node ^22.18.0 || >=24.11.0.
             # The published output still targets ES2022 and supports Node >=18,
             # which the test job verifies on every matrix version.

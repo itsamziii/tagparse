@@ -70,7 +70,8 @@ Pick the bump type, write a one-line summary, and commit the generated file in
 5. Fill in the PR template.
 
 `main` is the release branch; merging a changeset there opens an automated
-release PR. You never publish to npm by hand.
+release PR. You never publish to npm by hand. [RELEASING.md](./RELEASING.md)
+covers the full flow, including how to give a release a name.
 
 ## Documentation
 
