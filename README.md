@@ -98,6 +98,8 @@ if (tpl.hasErrors) {
 }
 ```
 
+Rendering stops with a `RenderLimitError` once output passes 100,000 characters or loops pass 10,000 items in total, so a template like nested `{each}` loops cannot freeze your bot. Set `maxOutputLength` and `maxIterations` to change the limits. See [render limits](https://itsamziii.github.io/tagparse/api/parse-and-render.html#render-limits).
+
 For templates with loops, account for local names such as `it` and `idx1`. See [diagnostics](https://itsamziii.github.io/tagparse/guide/diagnostics.html) and the [Template API](https://itsamziii.github.io/tagparse/api/template.html).
 
 ## Benchmarks

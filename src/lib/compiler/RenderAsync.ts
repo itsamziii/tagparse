@@ -12,6 +12,15 @@ import type {
 import { type Awaitable, NodeKind } from "../../types.js";
 import { RenderError } from "../errors/Errors.js";
 import {
+    assertWithinBudget,
+    budgetContext,
+    budgetOf,
+    checkLength,
+    createBudget,
+    locateLimitError,
+    type RenderLimits,
+} from "./Limits.js";
+import {
     type AnyTagHandler,
     isStructural,
     MAX_RENDER_DEPTH,
@@ -39,7 +48,7 @@ export type AnyAsyncTagHandler<Ctx = unknown> =
     | StructuralTagHandler<Ctx>
     | TagHandler<Ctx>;
 
-export interface RenderAsyncOptions<Ctx = unknown> {
+export interface RenderAsyncOptions<Ctx = unknown> extends RenderLimits {
     readonly data?: Ctx;
     readonly variables?:
         | AsyncVariableResolver<Ctx>
@@ -71,7 +80,7 @@ export async function renderAsync<Ctx = unknown>(
             | undefined,
     ) as AsyncVariableResolver<Ctx> | undefined;
     const tags = options.tags ?? {};
-    const ctx: RenderContext<Ctx> = { data, locals: new Map(), depth: 0 };
+    const ctx = budgetContext(data, 0, createBudget(options));
     return renderNodesAsync(template.nodes, ctx, resolver, tags, options);
 }
 
@@ -90,9 +99,15 @@ async function renderNodesAsync<Ctx>(
     // Sequential by design: tags may share state (e.g. assignment patterns) and
     // ordering matters for side effects. Users who want parallelism should
     // structure their work above the renderer.
+    const budget = budgetOf(ctx);
     const parts: string[] = [];
+    let length = 0;
     for (const node of nodes) {
-        parts.push(await renderNodeAsync(node, ctx, resolver, tags, options));
+        assertWithinBudget(budget);
+        const part = await renderNodeAsync(node, ctx, resolver, tags, options);
+        length += part.length;
+        checkLength(budget, length);
+        parts.push(part);
     }
     return parts.join("");
 }
@@ -164,7 +179,7 @@ async function renderTagAsync<Ctx>(
                 ctx,
                 renderArgFn,
             );
-            return stringify(result);
+            return tagText(result, ctx);
         }
 
         const eagerArgs: string[] = [];
@@ -173,9 +188,10 @@ async function renderTagAsync<Ctx>(
                 await renderArgAsync(a, ctx, resolver, tags, options),
             );
         const result = await (handler as AsyncTagHandler<Ctx>)(eagerArgs, ctx);
-        return stringify(result);
+        return tagText(result, ctx);
     } catch (err) {
-        if (err instanceof RenderError) throw err;
+        if (err instanceof RenderError)
+            throw locateLimitError(err, node.name, node.span);
         throw new RenderError(
             `Tag '${node.name}' threw during render: ${(err as Error).message}`,
             {
@@ -185,6 +201,12 @@ async function renderTagAsync<Ctx>(
             },
         );
     }
+}
+
+function tagText<Ctx>(result: unknown, ctx: RenderContext<Ctx>): string {
+    const text = stringify(result);
+    checkLength(budgetOf(ctx), text.length);
+    return text;
 }
 
 async function renderArgAsync<Ctx>(

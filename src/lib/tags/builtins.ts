@@ -9,6 +9,13 @@ import {
     type StructuralTagHandler,
     stringify,
 } from "../compiler/Handlers.js";
+import {
+    type Budget,
+    budgetOf,
+    checkLength,
+    joinedLength,
+    spendIterations,
+} from "../compiler/Limits.js";
 
 /**
  * Truthiness rules for tag arguments.
@@ -121,7 +128,7 @@ export const unlessTag: StructuralTagHandler = defineStructuralTag(
  *   {it} = item, {idx} = 0-based index, {idx1} = 1-based, {first}, {last}.
  */
 export const eachTag: StructuralTagHandler = defineStructuralTag(
-    (args, _ctx, render) => {
+    (args, ctx, render) => {
         if (args.length < 2 || args.length > 3) return "";
         const listExpr = args[0];
         const itemExpr = args[1];
@@ -132,24 +139,37 @@ export const eachTag: StructuralTagHandler = defineStructuralTag(
         return maybeAwait(renderList, (list) => {
             const items = toItems(list);
             if (items.length === 0) return "";
+            const budget = budgetOf(ctx);
+            spendIterations(budget, items.length);
 
             const renderSep = args[2]
                 ? (render(args[2]) as Awaitable<string>)
                 : "";
 
             return maybeAwait(renderSep, (sep) => {
+                // Keep a running total so many items or a large separator
+                // cannot build a string far past the cap before the check.
+                let total = sep.length * (items.length - 1);
+                const count = (part: string) => {
+                    total += part.length;
+                    checkLength(budget, total);
+                    return part;
+                };
                 const out: Awaitable<string>[] = [];
                 for (let i = 0; i < items.length; i++) {
                     const item = items[i];
                     if (item === undefined) continue;
+                    const part = render(itemExpr, {
+                        it: item,
+                        idx: i,
+                        idx1: i + 1,
+                        first: i === 0,
+                        last: i === items.length - 1,
+                    }) as Awaitable<string>;
                     out.push(
-                        render(itemExpr, {
-                            it: item,
-                            idx: i,
-                            idx1: i + 1,
-                            first: i === 0,
-                            last: i === items.length - 1,
-                        }) as Awaitable<string>,
+                        typeof part === "string"
+                            ? count(part)
+                            : Promise.resolve(part).then(count),
                     );
                 }
                 // If any pieces are promises, await all.
@@ -200,6 +220,7 @@ export function renderBuiltin(
     handle: StructuralTagHandler["handle"],
     args: readonly ArgumentNode[],
     render: (arg: ArgumentNode) => string,
+    budget?: Budget,
 ): string | undefined {
     if (handle !== handleEach && handle !== handleIf && handle !== handleUnless)
         return;
@@ -218,7 +239,12 @@ export function renderBuiltin(
     const { before: prefix, after: end } = wrapper;
     const items = toItems(render(first));
     if (!items.length) return "";
+    spendIterations(budget, items.length);
     const sep = separator ? render(separator) : "";
+    checkLength(
+        budget,
+        joinedLength(items, prefix.length, end.length, sep.length),
+    );
     if (items.length === 1) return prefix + items[0] + end;
     return prefix + items.join(end + sep + prefix) + end;
 }
@@ -287,9 +313,13 @@ export const upperTag: TagHandler = (args) => (args[0] ?? "").toUpperCase();
 export const lowerTag: TagHandler = (args) => (args[0] ?? "").toLowerCase();
 export const trimTag: TagHandler = (args) => (args[0] ?? "").trim();
 export const lengthTag: TagHandler = (args) => String((args[0] ?? "").length);
-export const replaceTag: TagHandler = (args) => {
+export const replaceTag: TagHandler = (args, ctx) => {
     if (args.length !== 3) return args[0] ?? "";
-    return (args[0] ?? "").split(args[1] ?? "").join(args[2] ?? "");
+    const parts = (args[0] ?? "").split(args[1] ?? "");
+    const replacement = args[2] ?? "";
+    // One replace can multiply its input, so check the size before joining.
+    checkLength(budgetOf(ctx), joinedLength(parts, 0, 0, replacement.length));
+    return parts.join(replacement);
 };
 
 /**

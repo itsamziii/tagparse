@@ -18,4 +18,8 @@ list.render({ variables: { names: ["Ada", "Lin"] }, tags: builtinTags });
 
 `it` is the current item. `idx` starts at zero and `idx1` starts at one. `first` and `last` are booleans you can pass to a [condition](./conditions).
 
-Comma-separated text works too. Prefer an array when an item includes a comma. An empty array produces an empty string. Limit list sizes before rendering user-defined loops.
+Comma-separated text works too. Prefer an array when an item includes a comma. An empty array produces an empty string.
+
+## Loop limits
+
+One render can loop over 10,000 items in total by default, counting every item of every loop, nested loops included. Past that, `render()` throws a `RenderLimitError`. Set `maxIterations` to change the limit. See [render limits](../api/parse-and-render#render-limits).

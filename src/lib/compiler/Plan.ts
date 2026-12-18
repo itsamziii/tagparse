@@ -13,6 +13,12 @@ import {
     unlessTag,
 } from "../tags/builtins.js";
 import { type StructuralTagHandler, stringify } from "./Handlers.js";
+import {
+    type Budget,
+    checkLength,
+    joinedLength,
+    spendIterations,
+} from "./Limits.js";
 
 const ifHandle = ifTag.handle;
 const unlessHandle = unlessTag.handle;
@@ -34,7 +40,7 @@ const builtin = runtime.process?.getBuiltinModule;
 const isProxy = builtin?.("node:util")?.types?.isProxy;
 const maxLength = builtin?.("node:buffer")?.constants?.MAX_STRING_LENGTH ?? 0;
 
-type Action = (v: unknown) => string;
+type Action = (v: unknown, budget: Budget) => string;
 export type Plan = TaggedPlan | TextPlan;
 interface TextPlan {
     kind: "text";
@@ -73,9 +79,13 @@ function joinWithoutGetters(
     before: string,
     between: string,
     after: string,
+    budget: Budget,
 ): string | undefined {
     const n = list.length;
     if (!n) return "";
+    // Items come from the caller's own array. Only the literal wrappers and
+    // separators can multiply, so check them up front and the result after.
+    checkLength(budget, (n - 1) * between.length + before.length);
     let out = before;
     try {
         for (let i = 0; i < n; i++) {
@@ -98,16 +108,23 @@ function joinWithoutGetters(
     } catch {
         return;
     }
+    checkLength(budget, out.length);
     return jsonMayOverflow(out.length, n) ? undefined : out;
 }
 
 function listFormatter(before: string, after: string, sep: string): Action {
     const between = after + sep + before;
-    const serialized = (value: unknown) => {
+    const serialized = (value: unknown, budget: Budget, spent = false) => {
         const items = toItems(stringify(value));
-        return items.length ? before + items.join(between) + after : "";
+        if (!items.length) return "";
+        if (!spent) spendIterations(budget, items.length);
+        checkLength(
+            budget,
+            joinedLength(items, before.length, after.length, sep.length),
+        );
+        return before + items.join(between) + after;
     };
-    return (value) => {
+    return (value, budget) => {
         if (
             !isProxy ||
             !maxLength ||
@@ -119,10 +136,13 @@ function listFormatter(before: string, after: string, sep: string): Action {
             Object.getPrototypeOf(value) !== Array.prototype ||
             "toJSON" in value
         )
-            return serialized(value);
+            return serialized(value, budget);
+        // Every fallback below serializes the same array, so it has the
+        // same item count. Charge it once, before any item is joined.
+        if (value.length) spendIterations(budget, value.length);
         return (
-            joinWithoutGetters(value, before, between, after) ??
-            serialized(value)
+            joinWithoutGetters(value, before, between, after, budget) ??
+            serialized(value, budget, true)
         );
     };
 }

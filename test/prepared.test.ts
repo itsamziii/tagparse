@@ -239,6 +239,8 @@ describe("prepared record rendering", () => {
         expect(tpl.render(options)).toBe(render(tpl.compiled, options));
         expect(tpl.render(options).length).toBeGreaterThan(0);
     });
+    // These cases check behaviour past the render limits, so turn them off.
+    const unlimited = { maxOutputLength: Infinity, maxIterations: Infinity };
     it("matches 2.1.0 when separators overflow and a later element throws", () => {
         const x = Array(10_000).fill("");
         Object.defineProperty(x, 0, { get: () => "first" });
@@ -248,14 +250,18 @@ describe("prepared record rendering", () => {
             },
         });
         const tpl = Template.compile(`{each:{x}|{it}|${"a".repeat(55_000)}}`);
-        expect(tpl.render({ tags, variables: { x } })).toBe("");
+        expect(tpl.render({ tags, variables: { x }, ...unlimited })).toBe("");
     });
     it("matches 2.1.0 when plain items overflow the string limit", () => {
         const big = "x".repeat(2 ** 28);
         const tpl = Template.compile("{each:{x}|{it}|,}");
-        expect(tpl.render({ tags, variables: { x: [big, big, "y"] } })).toBe(
-            "",
-        );
+        expect(
+            tpl.render({
+                tags,
+                variables: { x: [big, big, "y"] },
+                ...unlimited,
+            }),
+        ).toBe("");
     });
     describe("matches the standalone renderer when a getter changes the list", () => {
         const tpl = Template.compile("{each:{x}|[{it}]|,}");
@@ -315,14 +321,15 @@ describe("prepared record rendering", () => {
             },
         });
         const tpl = Template.compile(`{each:{x}|{it}|${"a".repeat(2 ** 27)}}`);
-        expect(tpl.render({ tags, variables: { x } })).toBe("");
+        expect(tpl.render({ tags, variables: { x }, ...unlimited })).toBe("");
     });
     it("matches 2.1.0 when only the escaped JSON form overflows", () => {
         const item = "\u0000".repeat(90_000);
         const tpl = Template.compile("{each:{x}|{it}|,}");
         const x = Array(1000).fill(item);
-        const prepared = tpl.render({ tags, variables: { x } });
-        const reference = render(tpl.compiled, { tags, variables: { x } });
+        const options = { tags, variables: { x }, ...unlimited };
+        const prepared = tpl.render(options);
+        const reference = render(tpl.compiled, options);
         expect(prepared.length).toBe(reference.length);
         expect(prepared === reference).toBe(true);
     });
@@ -336,9 +343,9 @@ describe("prepared record rendering", () => {
             },
         });
         const tpl = Template.compile(`{each:{x}|{it}|${"a".repeat(55_000)}}`);
-        expect(() => tpl.render({ tags, variables: { x } })).toThrow(
-            /Invalid string length/,
-        );
+        expect(() =>
+            tpl.render({ tags, variables: { x }, ...unlimited }),
+        ).toThrow(/Invalid string length/);
         expect(reads).toBe(1);
     });
     it("reuses plain templates without retaining values between renders", () => {
