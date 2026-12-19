@@ -1,7 +1,7 @@
 {
     "name": "tagparse",
     "description": "tagparse is a zero-dependency TypeScript template engine for Discord bots. Render message placeholders, conditions, loops, mentions and timestamps in Node.js.",
-    "version": "2.1.1",
+    "version": "2.2.0",
     "main": "./dist/cjs/index.cjs",
     "module": "./dist/esm/index.mjs",
     "types": "./dist/esm/index.d.mts",
