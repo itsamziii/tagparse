@@ -14,7 +14,7 @@
 npm install tagparse
 ```
 
-Requires Node.js 18 or later. Includes TypeScript declarations and supports ESM and CommonJS. No runtime dependencies.
+Requires Node.js 20 or later. Includes TypeScript declarations and supports ESM and CommonJS. No runtime dependencies.
 
 ## Render your first message
 
