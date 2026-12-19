@@ -7,7 +7,7 @@ By participating you agree to abide by our [Code of Conduct](./CODE_OF_CONDUCT.m
 
 ## Prerequisites
 
-- **Node.js** `>=18`
+- **Node.js** `>=20` for the test suite, `^22.18.0 || >=24.11.0` to build (the published package still supports Node `>=18`)
 - **pnpm** (the repo pins a version via `packageManager`; enable it with `corepack enable`)
 
 ## Setup
