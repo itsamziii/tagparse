@@ -22,7 +22,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                node: [20, 22, 24]
+                node: [20, 22, 24, 26]
 
         steps:
             - name: Checkout repository
@@ -48,8 +48,8 @@ jobs:
               run: node .github/scripts/release-name.mjs check
 
             # tsdown (the build tool) requires Node ^22.18.0 || >=24.11.0.
-            # The published output still targets ES2022. Vitest 4 needs Node 20+,
-            # so Node 18 is no longer in the test matrix.
+            # The published output still targets ES2022 and supports Node >=20,
+            # which the test job verifies on every matrix version.
             - name: Build
               if: matrix.node >= 22
               run: pnpm run build
