@@ -322,7 +322,8 @@ describe("prepared record rendering", () => {
         });
         const tpl = Template.compile(`{each:{x}|{it}|${"a".repeat(2 ** 27)}}`);
         expect(tpl.render({ tags, variables: { x }, ...unlimited })).toBe("");
-    });
+        // About 4s normally, 35s+ under v8 coverage in CI.
+    }, 120_000);
     it("matches 2.1.0 when only the escaped JSON form overflows", () => {
         const item = "\u0000".repeat(90_000);
         const tpl = Template.compile("{each:{x}|{it}|,}");
