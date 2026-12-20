@@ -43,7 +43,10 @@ Because the zero-width space is part of the value, `{length}` counts it and `{eq
 To get the tagparse 2.x behavior, pass `escapeMentions: false`. Do this only when a value is meant to hold a ready-made mention, and limit who can be pinged with `allowedMentions`.
 
 ```js
-tpl.render({ variables: { name: "<@123456789012345678>" }, escapeMentions: false });
+tpl.render({
+    variables: { name: "<@123456789012345678>" },
+    escapeMentions: false,
+});
 ```
 
 ## Separate formatting from delivery
