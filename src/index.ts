@@ -29,8 +29,6 @@ export {
     StrictModeError,
     TagParseError,
 } from "./lib/errors/Errors.js";
-export { Lexer } from "./lib/lexer/Lexer.js";
-export { Stream } from "./lib/lexer/Stream.js";
 export { parse } from "./lib/parser/Parser.js";
 export { pathResolver } from "./lib/resolvers/pathResolver.js";
 export {
@@ -79,12 +77,6 @@ export type {
     TagNode,
     TemplateNode,
     TextNode,
-    Token,
-    TokenKind,
     VariableNode,
     VariableResolver,
-} from "./types.js";
-export {
-    NodeKind as NodeKindValues,
-    TokenKind as TokenKindValues,
 } from "./types.js";
