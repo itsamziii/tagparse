@@ -8,7 +8,7 @@ description: "Import discordTags and standalone formatting functions from tagpar
 Import discordTags and standalone formatting functions from tagparse/discord.
 
 ```ts
-import { Template, builtinTags } from "tagparse";
+import { Template } from "tagparse";
 import { discordTags } from "tagparse/discord";
 
 const tpl = Template.compile(
@@ -24,7 +24,7 @@ tpl.render({
         when: "1700000000",
         userInput: "**@everyone — fake announcement**",
     },
-    tags: { ...builtinTags, ...discordTags },
+    tags: discordTags,
 });
 ```
 

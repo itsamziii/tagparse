@@ -1,5 +1,5 @@
 import { discordTags } from "../../../src/discord.ts";
-import { builtinTags, RenderLimitError, Template } from "../../../src/index.ts";
+import { RenderLimitError, Template } from "../../../src/index.ts";
 
 self.onmessage = ({ data: [source, json] }) => {
     try {
@@ -14,7 +14,7 @@ self.onmessage = ({ data: [source, json] }) => {
         // Stop a runaway template at the limit instead of rendering it whole.
         const output = template.render({
             variables,
-            tags: { ...builtinTags, ...discordTags },
+            tags: discordTags,
             maxOutputLength: 10_000,
         });
         self.postMessage(output);

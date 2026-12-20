@@ -8,13 +8,13 @@ description: "Number a list of players and render one row per line."
 Number a list of players and render one row per line.
 
 ```js
-import { Template, builtinTags } from "tagparse";
+import { Template } from "tagparse";
 import { discordTags } from "tagparse/discord";
 
 const template = Template.compile("{each:{players}|{idx1}. {escape:{it}}|\n}");
 const content = template.render({
     variables: { players: ["Mira", "Kai", "Noor"] },
-    tags: { ...builtinTags, ...discordTags },
+    tags: discordTags,
 });
 console.log(content);
 ```

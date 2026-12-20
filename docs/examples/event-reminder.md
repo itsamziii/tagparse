@@ -8,7 +8,7 @@ description: "Send an event name with an automatically localized countdown."
 Send an event name with an automatically localized countdown.
 
 ```js
-import { Template, builtinTags } from "tagparse";
+import { Template } from "tagparse";
 import { discordTags } from "tagparse/discord";
 
 const template = Template.compile(
@@ -16,7 +16,7 @@ const template = Template.compile(
 );
 const content = template.render({
     variables: { title: "Game night", when: 1800000000 },
-    tags: { ...builtinTags, ...discordTags },
+    tags: discordTags,
 });
 console.log(content);
 ```

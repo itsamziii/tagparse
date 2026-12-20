@@ -18,7 +18,7 @@ Requires Node 20+. Pure ES2022. ESM and CommonJS both supported.
 Save this as `welcome.mjs` and run `node welcome.mjs`. No bot token is needed.
 
 ```ts
-import { Template, builtinTags } from "tagparse";
+import { Template } from "tagparse";
 import { discordTags } from "tagparse/discord";
 
 const tpl = Template.compile(
@@ -30,7 +30,7 @@ const message = tpl.render({
         userId: "123456789012345678",
         premium: "true",
     },
-    tags: { ...builtinTags, ...discordTags },
+    tags: discordTags,
 });
 
 console.log(message);

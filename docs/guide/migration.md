@@ -7,7 +7,7 @@ description: "Upgrade from tagparse v2 to v3, or from v1 to v2."
 
 ## From v2 to v3
 
-tagparse 3 has two breaking changes: it needs Node.js 20 or later, and values can no longer ping anyone by default. The rendering API is otherwise the same, so most bots upgrade by bumping the version.
+tagparse 3 has four breaking changes: it needs Node.js 20 or later, values can no longer ping anyone by default, built-in tags work without registering them, and the lexer internals are no longer exported. The rendering API is otherwise the same, so most bots upgrade by bumping the version.
 
 ```bash
 npm install tagparse@3
@@ -35,6 +35,23 @@ Check for these before you upgrade:
 - **Your own tags.** Custom tag output is not escaped. If a tag returns user data, escape it with `escapeDiscordMentions()` from `tagparse/discord`.
 
 Keep sending with `allowedMentions`, because a template author can still write a literal `@everyone`. See [mentions and escaping](../discord/mentions) for the full rules.
+
+### Built-in tags on by default
+
+`{if}`, `{each}`, `{upper}` and the other [built-in tags](../api/built-in-tags) now work without passing `builtinTags`. A tag in `tags` with the same name still replaces the built-in one, and `tags: { ...builtinTags, ...discordTags }` keeps working, so you can drop the spread when you like.
+
+```js
+// v2
+tpl.render({ variables, tags: { ...builtinTags, ...discordTags } });
+// v3
+tpl.render({ variables, tags: discordTags });
+```
+
+If you render templates that server admins write and you relied on leaving the built-ins out, pass `builtins: false`. That restores the v2 behavior, and only the tags in `tags` run. The same applies if `onMissingTag` handled a name such as `if` or `each`.
+
+### Lexer internals removed
+
+`Lexer`, `Stream`, `TokenKindValues`, `NodeKindValues` and the `Token` and `TokenKind` types are no longer exported. They were never documented. To check a node's kind in a [visitor](../api/ast-visitors), compare `node.kind` with its string, such as `"Tag"`. The `NodeKind` type is still exported.
 
 ### Coming from 2.1 or earlier
 

@@ -8,11 +8,11 @@ description: "Normalize labels, substitute text and choose default values with b
 Normalize labels, substitute text and choose default values with built-in string handlers.
 
 ```js
-import { Template, builtinTags } from "tagparse";
+import { Template } from "tagparse";
 const label = Template.compile(
     "{upper:{trim:{team}}} • {default:{nick}|Guest}",
 );
-label.render({ variables: { team: " red " }, tags: builtinTags });
+label.render({ variables: { team: " red " } });
 // RED • Guest
 ```
 

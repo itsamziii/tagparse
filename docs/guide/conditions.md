@@ -8,9 +8,9 @@ description: "Select which part of a message to render with if, unless and compa
 Select which part of a message to render with if, unless and comparison tags.
 
 ```js
-import { Template, builtinTags } from "tagparse";
+import { Template } from "tagparse";
 const tier = Template.compile("{if:{gte:{score}|100}|Gold|Silver}");
-tier.render({ tags: builtinTags, variables: { score: 120 } }); // Gold
+tier.render({ variables: { score: 120 } }); // Gold
 ```
 
 ## What counts as false?
