@@ -11,7 +11,7 @@ Install tagparse and render a Discord welcome message with Node.js, JavaScript o
 npm install tagparse
 ```
 
-Requires Node 18+. Pure ES2022. ESM and CommonJS both supported.
+Requires Node 20+. Pure ES2022. ESM and CommonJS both supported.
 
 ## Render a Discord welcome message
 

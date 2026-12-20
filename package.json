@@ -78,16 +78,16 @@
     "author": "ItsAmziii",
     "license": "MIT",
     "engines": {
-        "node": ">=18.0.0"
+        "node": ">=20.0.0"
     },
     "devDependencies": {
         "@biomejs/biome": "^2.4.13",
         "@changesets/cli": "^3.0.0",
         "@types/node": "^26.1.0",
-        "@vitest/coverage-v8": "^2.1.9",
+        "@vitest/coverage-v8": "^4.1.12",
         "tsdown": "^0.23.0",
         "typescript": "^7.0.2",
-        "vitest": "^2.1.9"
+        "vitest": "^4.1.12"
     },
     "repository": {
         "type": "git",
