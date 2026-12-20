@@ -23,7 +23,8 @@ import {
     checkLength,
     createBudget,
     locateLimitError,
-    type RenderLimits,
+    type RenderSafety,
+    safeValue,
 } from "./Limits.js";
 import type { Plan, TaggedPlan } from "./Plan.js";
 
@@ -37,7 +38,7 @@ export {
 
 export const MAX_RENDER_DEPTH = 64;
 
-export interface RenderOptions<Ctx = unknown> extends RenderLimits {
+export interface RenderOptions<Ctx = unknown> extends RenderSafety {
     readonly data?: Ctx;
     readonly variables?: VariableResolver<Ctx> | Record<string, unknown>;
     readonly tags?: Readonly<Record<string, AnyTagHandler<Ctx>>>;
@@ -83,7 +84,10 @@ export function renderTemplate<Ctx>(
             let out = plan.lead;
             for (const field of plan.fields) {
                 const v = recordValue(variables, field.key);
-                out += typeof v === "string" ? v : stringify(v);
+                out += safeValue(
+                    budget,
+                    typeof v === "string" ? v : stringify(v),
+                );
                 out += field.after;
             }
             checkLength(budget, out.length);
@@ -98,7 +102,10 @@ export function renderTemplate<Ctx>(
         for (const node of template.nodes) {
             if (node.kind === NodeKind.Text) text += node.value;
             else if (node.kind === NodeKind.Variable && variables)
-                text += stringify(recordValue(variables, node.name));
+                text += safeValue(
+                    budget,
+                    stringify(recordValue(variables, node.name)),
+                );
             checkLength(budget, text.length);
         }
         return text;
@@ -125,7 +132,11 @@ function renderPlannedTag<Ctx>(
     let prefix = plan.before;
     if (plan.name !== undefined) {
         const v = recordValue(variables, plan.name);
-        if (v != null) prefix += typeof v === "string" ? v : stringify(v);
+        if (v != null)
+            prefix += safeValue(
+                budget,
+                typeof v === "string" ? v : stringify(v),
+            );
         else
             prefix +=
                 options.onMissingVariable?.(
@@ -228,10 +239,12 @@ function renderNode<Ctx>(
             return node.value;
         case NodeKind.Variable: {
             const fromLocals = ctx.locals.get(node.name);
-            if (fromLocals !== undefined) return stringify(fromLocals);
+            if (fromLocals !== undefined)
+                return safeValue(budgetOf(ctx), stringify(fromLocals));
             if (resolver) {
                 const v = resolver(node.name, ctx);
-                if (v !== undefined && v !== null) return stringify(v);
+                if (v !== undefined && v !== null)
+                    return safeValue(budgetOf(ctx), stringify(v));
             }
             const fallback = options.onMissingVariable?.(node.name, ctx);
             return fallback ?? "";

@@ -28,6 +28,7 @@ const sameText = await renderAsync(template, options);
 - `onMissingVariable(name, ctx)` and `onMissingTag(name, args, ctx)` can return fallback strings. Missing references default to empty output.
 - `maxOutputLength` caps the rendered output and every string produced on the way, such as a tag argument or a loop body. It defaults to 100,000 characters.
 - `maxIterations` caps the total number of `{each}` items in one render, nested loops included. It defaults to 10,000.
+- `escapeMentions` escapes `@everyone`, `@here`, user mentions and role mentions in interpolated values. It defaults to `true`. See [mentions and escaping](../discord/mentions).
 
 ## Render limits
 

@@ -78,7 +78,7 @@ console.log(content);
 
 Keep Discord IDs as strings and use Unix seconds for timestamps. To combine Discord helpers and built-ins, pass `tags: { ...builtinTags, ...discordTags }` with both imports.
 
-**Escaping is opt-in.** Use `{escape:{event}}` for user-provided text. A template author can still write a literal mention. To suppress notifications in Discord.js, send with `allowedMentions: { parse: [] }`. See [mentions and escaping](https://itsamziii.github.io/tagparse/discord/mentions.html).
+**Values can't ping.** Since 3.0, every value a render interpolates has `@everyone`, `@here`, user mentions and role mentions escaped, so a member named `@everyone` stays plain text. Mentions written in the template and the `{mention}` tag still work. Pass `escapeMentions: false` to turn this off. Markdown escaping stays opt-in with `{escape:{event}}`. Discord's `allowedMentions: { parse: [] }` is still the strongest guard, because a template author can always write a literal mention. See [mentions and escaping](https://itsamziii.github.io/tagparse/discord/mentions.html).
 
 ## Check templates before saving
 

@@ -22,9 +22,23 @@ export interface RenderLimits {
     readonly maxIterations?: number;
 }
 
+/** Options that keep a render safe by default. */
+export interface RenderSafety extends RenderLimits {
+    /**
+     * Escape `@everyone`, `@here`, user mentions and role mentions in every
+     * value the render interpolates, such as variables and loop items, so
+     * data cannot ping anyone. Text written in the template itself and tag
+     * output, such as `{mention:id}`, are left alone. Default: `true`. Pass
+     * `false` to interpolate values unchanged, as tagparse 2.x did.
+     */
+    readonly escapeMentions?: boolean;
+}
+
+/** Per-render state: the limits, what has been spent, and escaping. */
 export interface Budget {
     readonly maxOutputLength: number;
     readonly maxIterations: number;
+    readonly escapeMentions: boolean;
     iterations: number;
     /** Set once a limit is hit, so concurrent async work stops early. */
     exceeded?: RenderLimitError;
@@ -43,7 +57,7 @@ function limit(name: keyof RenderLimits, value: unknown, fallback: number) {
     return value;
 }
 
-export function createBudget(options: RenderLimits): Budget {
+export function createBudget(options: RenderSafety): Budget {
     return {
         maxOutputLength: limit(
             "maxOutputLength",
@@ -55,8 +69,28 @@ export function createBudget(options: RenderLimits): Budget {
             options.maxIterations,
             DEFAULT_MAX_ITERATIONS,
         ),
+        escapeMentions: options.escapeMentions !== false,
         iterations: 0,
     };
+}
+
+// An "@" in a value that could start or complete a mention: before
+// "everyone" or "here", after "<", at the very start before an ID, or at the
+// end of the value with only the start of "everyone" or "here" after it,
+// because the next value could supply the rest.
+const mentionAt =
+    /(?<=<)@(?!\u200B)|@(?=everyone|here)|^@(?=[!&]?\d)|@(?=(?:e(?:v(?:e(?:r(?:y(?:o(?:ne?)?)?)?)?)?)?|h(?:e(?:re?)?)?)?$)/g;
+
+/**
+ * Prepare an interpolated value for output. Unless the render turned
+ * escaping off, a zero-width space after each "@" that could start or
+ * complete a ping stops `@everyone`, `@here`, `<@id>`, `<@!id>` and
+ * `<@&id>`, also when two values sit next to each other. Escaping twice
+ * changes nothing. A missing budget escapes, which is the safe side.
+ */
+export function safeValue(budget: Budget | undefined, text: string): string {
+    if (budget?.escapeMentions === false || !text.includes("@")) return text;
+    return text.replace(mentionAt, "@\u200B");
 }
 
 /**

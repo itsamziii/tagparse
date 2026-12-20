@@ -2,6 +2,7 @@ export {
     DEFAULT_MAX_ITERATIONS,
     DEFAULT_MAX_OUTPUT_LENGTH,
     type RenderLimits,
+    type RenderSafety,
 } from "./lib/compiler/Limits.js";
 export {
     type AnyTagHandler,

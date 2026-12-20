@@ -48,6 +48,9 @@ tagparse makes a deliberate trust split:
 
 The library emits plain strings; it does not sanitize for any sink.
 
-- **Discord:** wrap untrusted text in `{escape:...}` / `escapeDiscord()`.
+- **Discord:** since 3.0, interpolated values have `@everyone`, `@here`, user
+  and role mentions escaped by default (`escapeMentions: false` turns it off).
+  Wrap untrusted text in `{escape:...}` / `escapeDiscord()` to escape Markdown
+  too, and send with `allowedMentions` to control who can be pinged.
 - **HTML/DOM:** escape with `escapeHtml()` before `innerHTML`, and never paste
   rendered output into a `javascript:`/URL context without a scheme allowlist.

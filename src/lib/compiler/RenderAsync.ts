@@ -18,7 +18,8 @@ import {
     checkLength,
     createBudget,
     locateLimitError,
-    type RenderLimits,
+    type RenderSafety,
+    safeValue,
 } from "./Limits.js";
 import {
     type AnyTagHandler,
@@ -48,7 +49,7 @@ export type AnyAsyncTagHandler<Ctx = unknown> =
     | StructuralTagHandler<Ctx>
     | TagHandler<Ctx>;
 
-export interface RenderAsyncOptions<Ctx = unknown> extends RenderLimits {
+export interface RenderAsyncOptions<Ctx = unknown> extends RenderSafety {
     readonly data?: Ctx;
     readonly variables?:
         | AsyncVariableResolver<Ctx>
@@ -126,10 +127,12 @@ async function renderNodeAsync<Ctx>(
             return node.value;
         case NodeKind.Variable: {
             const fromLocals = ctx.locals.get(node.name);
-            if (fromLocals !== undefined) return stringify(fromLocals);
+            if (fromLocals !== undefined)
+                return safeValue(budgetOf(ctx), stringify(fromLocals));
             if (resolver) {
                 const v = await resolver(node.name, ctx);
-                if (v !== undefined && v !== null) return stringify(v);
+                if (v !== undefined && v !== null)
+                    return safeValue(budgetOf(ctx), stringify(v));
             }
             return options.onMissingVariable?.(node.name, ctx) ?? "";
         }
