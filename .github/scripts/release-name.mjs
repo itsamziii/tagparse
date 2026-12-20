@@ -6,14 +6,19 @@
 //   node .github/scripts/release-name.mjs apply
 //     Runs after `changeset publish`. Reads PUBLISHED_PACKAGES (the
 //     changesets/action `publishedPackages` output), looks up each version in
-//     the names file and retitles its release "v<version>: <name>". Needs
-//     GITHUB_REPOSITORY and GH_TOKEN. DRY_RUN=1 prints instead of writing.
+//     the names file and retitles its release "v<version>: <name>". When that
+//     output is empty, which happened for 2.2.0, it falls back to the version
+//     in package.json. Needs GITHUB_REPOSITORY and GH_TOKEN. DRY_RUN=1 prints
+//     instead of writing.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const NAMES_FILE = fileURLToPath(
     new URL("../release-names.txt", import.meta.url),
+);
+const PACKAGE_FILE = fileURLToPath(
+    new URL("../../package.json", import.meta.url),
 );
 const PACKAGE_NAME = "tagparse";
 const LINE = /^(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\s*:\s*(.+?)\s*$/;
@@ -77,9 +82,24 @@ async function findRelease(repo, tag) {
     throw new Error(`No GitHub release found for tag ${tag}`);
 }
 
+// The workflow runs this step only when changesets/action reports a publish.
+// The action can still report no packages if it fails to read the publish
+// output, so fall back to the version that was just built.
+export function publishedPackages(raw, readPackage) {
+    const listed = raw?.trim() ? JSON.parse(raw) : [];
+    if (Array.isArray(listed) && listed.length > 0) return listed;
+    const { name, version } = readPackage();
+    console.log(
+        `No published packages were reported; using ${name}@${version} from package.json`,
+    );
+    return [{ name, version }];
+}
+
 async function apply() {
     const names = readNames();
-    const published = JSON.parse(process.env.PUBLISHED_PACKAGES || "[]");
+    const published = publishedPackages(process.env.PUBLISHED_PACKAGES, () =>
+        JSON.parse(readFileSync(PACKAGE_FILE, "utf8")),
+    );
     const repo = process.env.GITHUB_REPOSITORY;
     const dryRun = process.env.DRY_RUN === "1";
 
