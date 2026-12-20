@@ -9,7 +9,7 @@ import type {
 } from "../../types.js";
 import { NodeKind } from "../../types.js";
 import { RenderError } from "../errors/Errors.js";
-import { renderBuiltin } from "../tags/builtins.js";
+import { builtinTags, renderBuiltin } from "../tags/builtins.js";
 import {
     type AnyTagHandler,
     isStructural,
@@ -42,6 +42,13 @@ export interface RenderOptions<Ctx = unknown> extends RenderSafety {
     readonly data?: Ctx;
     readonly variables?: VariableResolver<Ctx> | Record<string, unknown>;
     readonly tags?: Readonly<Record<string, AnyTagHandler<Ctx>>>;
+    /**
+     * Make the built-in tags, such as `{if}`, `{each}` and `{upper}`,
+     * available without passing them. A tag in `tags` with the same name
+     * wins. Default: `true`. Pass `false` to allow only the tags in `tags`,
+     * for example to limit what server admins' templates can do.
+     */
+    readonly builtins?: boolean;
     /**
      * Called when a variable is referenced but not found. Defaults to "" (empty).
      * Return undefined to use default; return a string to substitute.
@@ -147,7 +154,7 @@ function renderPlannedTag<Ctx>(
     prefix += plan.middle;
     checkLength(budget, prefix.length);
     const node = plan.tag;
-    const handler = tags[node.name];
+    const handler = findTag(tags, node.name, options.builtins);
     let out: string;
     if (handler && structural(node, handler)) {
         try {
@@ -193,6 +200,27 @@ function renderPlannedTag<Ctx>(
         plan.after;
     checkLength(budget, out.length);
     return out;
+}
+
+const builtins: Readonly<Record<string, AnyTagHandler>> = builtinTags;
+
+/**
+ * Look a tag up in the caller's registry, then among the built-ins unless
+ * they are turned off. Reads the registry once per lookup, so a registry
+ * that changes during a render is seen as it is at that moment. A name the
+ * caller sets to `undefined` stays missing.
+ */
+export function findTag<H>(
+    tags: Readonly<Record<string, H>>,
+    name: string,
+    useBuiltins: boolean | undefined,
+): H | undefined {
+    const handler = tags[name];
+    if (handler !== undefined || useBuiltins === false || name in tags)
+        return handler;
+    if (!Object.hasOwn(builtins, name)) return undefined;
+    // Built-in handlers never read the context, so they fit any Ctx.
+    return builtins[name] as unknown as H;
 }
 
 // The marker itself can be an accessor. Wrap its error just like a handler error.
@@ -250,7 +278,7 @@ function renderNode<Ctx>(
             return fallback ?? "";
         }
         case NodeKind.Tag: {
-            const handler = tags[node.name];
+            const handler = findTag(tags, node.name, options.builtins);
             if (!handler || !structural(node, handler))
                 return renderOrdinary(
                     node,
