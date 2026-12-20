@@ -26,8 +26,7 @@ export interface StructuralTagHandler<Ctx = unknown> {
 }
 
 export type AnyTagHandler<Ctx = unknown> =
-    | TagHandler<Ctx>
-    | StructuralTagHandler<Ctx>;
+    TagHandler<Ctx> | StructuralTagHandler<Ctx>;
 
 export function isStructural<Ctx>(
     h: AnyTagHandler<Ctx>,
