@@ -46,6 +46,8 @@ tpl.render({
 
 ## Standalone helpers
 
+Since tagparse 3, interpolated values already have their pings escaped, so `{escape}` mostly adds Markdown escaping. Tag output is not escaped, so call these helpers inside custom tags that return user data. See [mentions and escaping](../discord/mentions).
+
 `escapeDiscord(input)` returns a string with Markdown and mention escaping. `escapeDiscordMarkdown` and `escapeDiscordMentions` apply the respective transforms individually.
 
 `truncate(input, max, ellipsis?)` returns a string limited by Unicode code points, including the suffix. The default suffix is `…`. Use `DISCORD_LIMITS.messageContent` for ordinary messages and [check embed totals separately](../discord/embeds).

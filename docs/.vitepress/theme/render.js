@@ -1,5 +1,5 @@
 import { discordTags } from "../../../src/discord.ts";
-import { builtinTags, Template } from "../../../src/index.ts";
+import { builtinTags, RenderLimitError, Template } from "../../../src/index.ts";
 
 self.onmessage = ({ data: [source, json] }) => {
     try {
@@ -11,16 +11,18 @@ self.onmessage = ({ data: [source, json] }) => {
         )
             throw Error("Enter a JSON object.");
         const template = Template.compile(source, { strict: true });
+        // Stop a runaway template at the limit instead of rendering it whole.
         const output = template.render({
             variables,
             tags: { ...builtinTags, ...discordTags },
+            maxOutputLength: 10_000,
         });
-        self.postMessage(
-            output.length > 10000
-                ? "Output exceeds 10,000 characters."
-                : output,
-        );
+        self.postMessage(output);
     } catch (error) {
-        self.postMessage(error.message);
+        if (!(error instanceof RenderLimitError))
+            self.postMessage(error.message);
+        else if (error.limit === "maxIterations")
+            self.postMessage("Loops exceed 10,000 items.");
+        else self.postMessage("Output exceeds 10,000 characters.");
     }
 };

@@ -4,10 +4,10 @@
 
 | Version | Supported |
 | ------- | --------- |
-| `2.x`   | ✅        |
-| `< 2.0` | ❌        |
+| `3.x`   | ✅        |
+| `< 3.0` | ❌        |
 
-Fixes land on the latest `2.x` line.
+Fixes land on the latest `3.x` line.
 
 ## Reporting a vulnerability
 

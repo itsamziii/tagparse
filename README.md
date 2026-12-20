@@ -16,6 +16,8 @@ npm install tagparse
 
 Requires Node.js 20 or later. Includes TypeScript declarations and supports ESM and CommonJS. No runtime dependencies.
 
+Upgrading from 2.x? Values no longer ping by default and Node 18 is no longer supported. The [migration guide](https://itsamziii.github.io/tagparse/guide/migration.html) covers both.
+
 ## Render your first message
 
 Save this as `welcome.mjs` and run `node welcome.mjs`. You can try it without a Discord account or bot token.
@@ -126,6 +128,6 @@ For a [reproducible comparison with Eta, Handlebars and Mustache](https://github
 
 If tagparse helps you build a bot, [star the repository](https://github.com/itsamziii/tagparse). When reporting a bug, include the template, sample variables and expected output.
 
-[API reference](https://itsamziii.github.io/tagparse/api/template.html) · [Migrate from v1](https://itsamziii.github.io/tagparse/guide/migration.html) · [Changelog](https://github.com/itsamziii/tagparse/blob/main/CHANGELOG.md) · [Contributing](https://github.com/itsamziii/tagparse/blob/main/CONTRIBUTING.md) · [Report a bug](https://github.com/itsamziii/tagparse/issues/new)
+[API reference](https://itsamziii.github.io/tagparse/api/template.html) · [Migration guide](https://itsamziii.github.io/tagparse/guide/migration.html) · [Changelog](https://github.com/itsamziii/tagparse/blob/main/CHANGELOG.md) · [Contributing](https://github.com/itsamziii/tagparse/blob/main/CONTRIBUTING.md) · [Report a bug](https://github.com/itsamziii/tagparse/issues/new)
 
 Inspired by [ikigai](https://github.com/aelxxs/ikigai). Released under the [MIT license](https://github.com/itsamziii/tagparse/blob/main/LICENSE).

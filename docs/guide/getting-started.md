@@ -39,6 +39,6 @@ console.log(message);
 
 ## Compile once
 
-Keep `tpl` outside the event handler. Call `render` each time a member joins with their own ID and plan. Variables are scoped to a single render. For CommonJS, replace the imports with `require("tagparse")` and `require("tagparse/discord")`.
+Keep `tpl` outside the event handler. Call `render` each time a member joins with their own ID and plan. Variables are scoped to a single render. Values can't ping anyone, so a member named `@everyone` stays plain text, and [render limits](../api/parse-and-render#render-limits) stop a runaway template. For CommonJS, replace the imports with `require("tagparse")` and `require("tagparse/discord")`.
 
 Try changing `premium` to `"false"`. The output should end with “a basic plan.” [Try a condition in the playground](../playground) or [connect a bot](../discord/welcome-messages).
