@@ -1,5 +1,14 @@
 # tagparse
 
+## 3.0.0
+
+### Major Changes
+
+- de2b71f: Built-in tags such as `{if}`, `{each}` and `{upper}` now work without passing `builtinTags`. A tag in `tags` with the same name still wins, and setting a name to `undefined` in `tags` keeps it missing. Pass `builtins: false` to `render`, `renderAsync` or `Template#render` to allow only the tags in `tags`, which is the 2.x behavior. Passing `tags: { ...builtinTags, ...yours }` keeps working, so existing code needs no change unless it relied on a built-in name being missing, for example through `onMissingTag`.
+- 4c75314: Drop support for Node.js 18. tagparse now requires Node.js 20 or later (`engines.node` is `>=20.0.0`) and is tested on Node 20, 22, 24 and 26. The rendering API and the published ES2022 output are unchanged; if you are still on Node 18, stay on tagparse 2.x until you upgrade Node.
+- de2b71f: Escape Discord mentions in interpolated values by default. Values from `variables`, resolvers, `pathResolver` and `{each}` items get a zero-width space after any `@` that could ping, so `@everyone`, `@here`, `<@id>`, `<@!id>` and `<@&id>` in data no longer notify anyone, including when two values sit next to each other. Mentions written in the template, the `{mention}` and `{role}` tags and other tag output are unchanged. If your bot passes ready-made mentions as values, use `{mention:{id}}` instead or render with `escapeMentions: false` to keep the 2.x behavior. The new `RenderSafety` type describes the option.
+- de2b71f: Stop exporting the lexer internals: `Lexer`, `Stream`, `TokenKindValues`, `NodeKindValues` and the `Token` and `TokenKind` types. They were never documented and only served the parser. To check a node's kind, compare `node.kind` with its string, such as `"Tag"`; the `NodeKind` type is still exported.
+
 ## 2.2.0
 
 ### Minor Changes
