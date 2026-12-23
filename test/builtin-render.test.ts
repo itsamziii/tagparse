@@ -112,9 +112,13 @@ describe("synchronous built-in rendering", () => {
         expect(reads).toEqual(["tag", "handle"]);
         expect(tpl.render({ tags: { each: () => "eager" } })).toBe("eager");
         expect(tpl.render({ tags: { each: tags.if } })).toBe("[]");
-        expect(tpl.render({ onMissingTag: (_, args) => args.join("/") })).toBe(
-            "x,y/[]",
-        );
+        expect(tpl.render({})).toBe("[x][y]");
+        expect(
+            tpl.render({
+                builtins: false,
+                onMissingTag: (_, args) => args.join("/"),
+            }),
+        ).toBe("x,y/[]");
         expect(tpl.render({ tags })).toBe("[x][y]");
     });
 

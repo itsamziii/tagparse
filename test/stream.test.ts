@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-    builtinTags,
-    Lexer,
-    MaxDepthError,
-    Stream,
-    Template,
-} from "../src/index.js";
+import { builtinTags, MaxDepthError, Template } from "../src/index.js";
+import { Lexer } from "../src/lib/lexer/Lexer.js";
+import { Stream } from "../src/lib/lexer/Stream.js";
 
 describe("streaming compilation", () => {
     it("keeps code point offsets when slicing mixed Unicode text", () => {

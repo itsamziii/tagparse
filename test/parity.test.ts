@@ -52,6 +52,12 @@ function value(depth = 0): unknown {
             10n,
             "no",
             "[1,2]",
+            "@everyone",
+            "@every",
+            "@",
+            "@1",
+            "<@1>",
+            "x@,here",
         ]);
     if (kind < 8) {
         const list: unknown[] = [];

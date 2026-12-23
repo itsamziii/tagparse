@@ -1,15 +1,27 @@
 ---
 title: "Built-in tag reference"
-description: "Register builtinTags from tagparse to use these handlers in render or renderAsync."
+description: "Tags that every render and renderAsync call can use without registering them."
 ---
 
 # Built-in tag reference
 
-Register builtinTags from tagparse to use these handlers in render or renderAsync.
+These tags work in every `render` and `renderAsync` call without registering them. A tag you pass in `tags` with the same name replaces the built-in one.
+
+```js
+import { Template } from "tagparse";
+Template.compile("{upper:hello}").render(); // HELLO
+```
+
+To allow only your own tags, for example in templates that server admins write, pass `builtins: false`. You can then pick individual handlers from `builtinTags`:
 
 ```js
 import { Template, builtinTags } from "tagparse";
-Template.compile("{upper:hello}").render({ tags: builtinTags }); // HELLO
+const tpl = Template.compile("{upper:{name}} {each:{list}|{it}}");
+tpl.render({
+    variables: { name: "kai", list: ["a", "b"] },
+    builtins: false,
+    tags: { upper: builtinTags.upper },
+}); // "KAI " because {each} is not allowed
 ```
 
 ## Control flow

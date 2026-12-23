@@ -18,10 +18,12 @@ import {
     checkLength,
     createBudget,
     locateLimitError,
-    type RenderLimits,
+    type RenderSafety,
+    safeValue,
 } from "./Limits.js";
 import {
     type AnyTagHandler,
+    findTag,
     isStructural,
     MAX_RENDER_DEPTH,
     normalizeResolver,
@@ -48,7 +50,7 @@ export type AnyAsyncTagHandler<Ctx = unknown> =
     | StructuralTagHandler<Ctx>
     | TagHandler<Ctx>;
 
-export interface RenderAsyncOptions<Ctx = unknown> extends RenderLimits {
+export interface RenderAsyncOptions<Ctx = unknown> extends RenderSafety {
     readonly data?: Ctx;
     readonly variables?:
         | AsyncVariableResolver<Ctx>
@@ -57,6 +59,13 @@ export interface RenderAsyncOptions<Ctx = unknown> extends RenderLimits {
     readonly tags?: Readonly<
         Record<string, AnyAsyncTagHandler<Ctx> | AnyTagHandler<Ctx>>
     >;
+    /**
+     * Make the built-in tags, such as `{if}`, `{each}` and `{upper}`,
+     * available without passing them. A tag in `tags` with the same name
+     * wins. Default: `true`. Pass `false` to allow only the tags in `tags`,
+     * for example to limit what server admins' templates can do.
+     */
+    readonly builtins?: boolean;
     readonly onMissingVariable?: (
         name: string,
         ctx: RenderContext<Ctx>,
@@ -126,10 +135,12 @@ async function renderNodeAsync<Ctx>(
             return node.value;
         case NodeKind.Variable: {
             const fromLocals = ctx.locals.get(node.name);
-            if (fromLocals !== undefined) return stringify(fromLocals);
+            if (fromLocals !== undefined)
+                return safeValue(budgetOf(ctx), stringify(fromLocals));
             if (resolver) {
                 const v = await resolver(node.name, ctx);
-                if (v !== undefined && v !== null) return stringify(v);
+                if (v !== undefined && v !== null)
+                    return safeValue(budgetOf(ctx), stringify(v));
             }
             return options.onMissingVariable?.(node.name, ctx) ?? "";
         }
@@ -147,7 +158,7 @@ async function renderTagAsync<Ctx>(
     >,
     options: RenderAsyncOptions<Ctx>,
 ): Promise<string> {
-    const handler = tags[node.name];
+    const handler = findTag(tags, node.name, options.builtins);
     if (!handler) {
         const evaledArgs: string[] = [];
         for (const a of node.args)

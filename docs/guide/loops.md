@@ -8,9 +8,9 @@ description: "Render a list with each, a per-item template and an optional separ
 Render a list with each, a per-item template and an optional separator.
 
 ```js
-import { Template, builtinTags } from "tagparse";
+import { Template } from "tagparse";
 const list = Template.compile("{each:{names}|{idx1}. {it}| / }");
-list.render({ variables: { names: ["Ada", "Lin"] }, tags: builtinTags });
+list.render({ variables: { names: ["Ada", "Lin"] } });
 // 1. Ada / 2. Lin
 ```
 

@@ -8,7 +8,7 @@ description: "List Discord roles without pinging everyone who holds them."
 List Discord roles without pinging everyone who holds them.
 
 ```js
-import { Template, builtinTags } from "tagparse";
+import { Template } from "tagparse";
 import { discordTags } from "tagparse/discord";
 
 const template = Template.compile(
@@ -16,7 +16,7 @@ const template = Template.compile(
 );
 const content = template.render({
     variables: { ids: ["123456789012345678", "987654321098765432"] },
-    tags: { ...builtinTags, ...discordTags },
+    tags: discordTags,
 });
 console.log(content);
 ```

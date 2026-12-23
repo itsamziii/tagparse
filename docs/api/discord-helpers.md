@@ -8,7 +8,7 @@ description: "Import discordTags and standalone formatting functions from tagpar
 Import discordTags and standalone formatting functions from tagparse/discord.
 
 ```ts
-import { Template, builtinTags } from "tagparse";
+import { Template } from "tagparse";
 import { discordTags } from "tagparse/discord";
 
 const tpl = Template.compile(
@@ -24,7 +24,7 @@ tpl.render({
         when: "1700000000",
         userInput: "**@everyone — fake announcement**",
     },
-    tags: { ...builtinTags, ...discordTags },
+    tags: discordTags,
 });
 ```
 
@@ -45,6 +45,8 @@ tpl.render({
 | `{escape:text}`                      | Markdown- and mention-safe    |
 
 ## Standalone helpers
+
+Since tagparse 3, interpolated values already have their pings escaped, so `{escape}` mostly adds Markdown escaping. Tag output is not escaped, so call these helpers inside custom tags that return user data. See [mentions and escaping](../discord/mentions).
 
 `escapeDiscord(input)` returns a string with Markdown and mention escaping. `escapeDiscordMarkdown` and `escapeDiscordMentions` apply the respective transforms individually.
 

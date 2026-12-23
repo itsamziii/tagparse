@@ -17,7 +17,7 @@ Use placeholders, nested tags and custom delimiters in a message template.
 
 ## Read a nested tag
 
-In `{upper:{name}}` the inner variable supplies the argument to `upper`. Register the handler with `tags: builtinTags`. To print braces literally in a JavaScript string, double the backslash.
+In `{upper:{name}}` the inner variable supplies the argument to `upper`. `upper` is a [built-in tag](../api/built-in-tags), so it works without registering it. To print braces literally in a JavaScript string, double the backslash.
 
 ```js
 import { Template } from "tagparse";

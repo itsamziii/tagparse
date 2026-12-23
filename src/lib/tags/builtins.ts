@@ -14,6 +14,7 @@ import {
     budgetOf,
     checkLength,
     joinedLength,
+    safeValue,
     spendIterations,
 } from "../compiler/Limits.js";
 
@@ -240,6 +241,9 @@ export function renderBuiltin(
     const items = toItems(render(first));
     if (!items.length) return "";
     spendIterations(budget, items.length);
+    // The interpreter escapes each {it} as a value, so the items match it.
+    for (let i = 0; i < items.length; i++)
+        items[i] = safeValue(budget, items[i] as string);
     const sep = separator ? render(separator) : "";
     checkLength(
         budget,

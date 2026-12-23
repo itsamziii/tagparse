@@ -17,6 +17,7 @@ import {
     type Budget,
     checkLength,
     joinedLength,
+    safeValue,
     spendIterations,
 } from "./Limits.js";
 
@@ -93,7 +94,7 @@ function joinWithoutGetters(
             const item = list[i];
             if (i) out += between;
             if (typeof item === "string") {
-                out += item;
+                out += safeValue(budget, item);
                 continue;
             }
             if (item == null || typeof item === "symbol") continue;
@@ -117,6 +118,8 @@ function listFormatter(before: string, after: string, sep: string): Action {
     const serialized = (value: unknown, budget: Budget, spent = false) => {
         const items = toItems(stringify(value));
         if (!items.length) return "";
+        for (let i = 0; i < items.length; i++)
+            items[i] = safeValue(budget, items[i] as string);
         if (!spent) spendIterations(budget, items.length);
         checkLength(
             budget,

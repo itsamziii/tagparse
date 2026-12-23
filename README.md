@@ -16,12 +16,14 @@ npm install tagparse
 
 Requires Node.js 20 or later. Includes TypeScript declarations and supports ESM and CommonJS. No runtime dependencies.
 
+Upgrading from 2.x? Values no longer ping by default, built-in tags work without registering them, the lexer internals are no longer exported and Node 18 is no longer supported. The [migration guide](https://itsamziii.github.io/tagparse/guide/migration.html) covers each change.
+
 ## Render your first message
 
 Save this as `welcome.mjs` and run `node welcome.mjs`. You can try it without a Discord account or bot token.
 
 ```js
-import { Template, builtinTags } from "tagparse";
+import { Template } from "tagparse";
 
 const welcome = Template.compile(
     "Welcome {name}! {if:{returning}|Good to see you again.|Start here.}",
@@ -30,7 +32,6 @@ const welcome = Template.compile(
 function greet(name, returning) {
     return welcome.render({
         variables: { name, returning },
-        tags: builtinTags,
     });
 }
 
@@ -38,7 +39,7 @@ console.log(greet("Mira", false)); // Welcome Mira! Start here.
 console.log(greet("Kai", true)); // Welcome Kai! Good to see you again.
 ```
 
-Compile when the template changes. Each call to `render()` supplies fresh values. Plain placeholders like `{name}` work with just `variables`. Pass `builtinTags` to enable conditions, loops and text formatting.
+Compile when the template changes. Each call to `render()` supplies fresh values. Conditions, loops and text formatting work out of the box. Pass `builtins: false` to allow only the tags you register.
 
 ## Template syntax
 
@@ -76,9 +77,9 @@ console.log(content);
 // <@123456789012345678> — Game night starts <t:1800000000:R>.
 ```
 
-Keep Discord IDs as strings and use Unix seconds for timestamps. To combine Discord helpers and built-ins, pass `tags: { ...builtinTags, ...discordTags }` with both imports.
+Keep Discord IDs as strings and use Unix seconds for timestamps. Built-in tags stay available next to `discordTags`.
 
-**Escaping is opt-in.** Use `{escape:{event}}` for user-provided text. A template author can still write a literal mention. To suppress notifications in Discord.js, send with `allowedMentions: { parse: [] }`. See [mentions and escaping](https://itsamziii.github.io/tagparse/discord/mentions.html).
+**Values can't ping.** Since 3.0, every value a render interpolates has `@everyone`, `@here`, user mentions and role mentions escaped, so a member named `@everyone` stays plain text. Mentions written in the template and the `{mention}` tag still work. Pass `escapeMentions: false` to turn this off. Markdown escaping stays opt-in with `{escape:{event}}`. Discord's `allowedMentions: { parse: [] }` is still the strongest guard, because a template author can always write a literal mention. See [mentions and escaping](https://itsamziii.github.io/tagparse/discord/mentions.html).
 
 ## Check templates before saving
 
@@ -126,6 +127,6 @@ For a [reproducible comparison with Eta, Handlebars and Mustache](https://github
 
 If tagparse helps you build a bot, [star the repository](https://github.com/itsamziii/tagparse). When reporting a bug, include the template, sample variables and expected output.
 
-[API reference](https://itsamziii.github.io/tagparse/api/template.html) · [Migrate from v1](https://itsamziii.github.io/tagparse/guide/migration.html) · [Changelog](https://github.com/itsamziii/tagparse/blob/main/CHANGELOG.md) · [Contributing](https://github.com/itsamziii/tagparse/blob/main/CONTRIBUTING.md) · [Report a bug](https://github.com/itsamziii/tagparse/issues/new)
+[API reference](https://itsamziii.github.io/tagparse/api/template.html) · [Migration guide](https://itsamziii.github.io/tagparse/guide/migration.html) · [Changelog](https://github.com/itsamziii/tagparse/blob/main/CHANGELOG.md) · [Contributing](https://github.com/itsamziii/tagparse/blob/main/CONTRIBUTING.md) · [Report a bug](https://github.com/itsamziii/tagparse/issues/new)
 
 Inspired by [ikigai](https://github.com/aelxxs/ikigai). Released under the [MIT license](https://github.com/itsamziii/tagparse/blob/main/LICENSE).
